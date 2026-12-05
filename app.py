@@ -403,7 +403,30 @@ HTML_SABLON = """
       .nav-btn { width: auto; white-space: nowrap; padding: 8px 11px; font-size: 0.8rem; }
       .summary-grid { grid-template-columns: 1fr; }
     }
+
+@media (max-width: 768px) {
+  .sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-x: visible !important;
+    width: 100% !important;
+    gap: 8px !important;
+  }
+  .nav-btn {
+    width: 100% !important;
+    white-space: normal !important;
+    text-align: left !important;
+  }
+}
+}
   </style>
+<meta name="theme-color" content="#0b1320">
+<link rel="manifest" href="/manifest.json">
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  }
+</script>
 </head>
 <body>
   <div class="app-layout">
@@ -906,5 +929,37 @@ def varsayilanlari_geri_yukle():
     return redirect(url_for("index", durum=mesaj))
 
 
+from flask import Response, jsonify
+
+@app.route("/manifest.json")
+def manifest():
+    return jsonify({
+        "name": "Hava Motoru",
+        "short_name": "Hava Motoru",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0b1320",
+        "theme_color": "#0b1320",
+        "icons": [
+            {
+                "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23122238'/%3E%3Ccircle cx='96' cy='96' r='44' fill='%23f59e0b'/%3E%3C/svg%3E",
+                "sizes": "192x192",
+                "type": "image/svg+xml",
+                "purpose": "any"
+            }
+        ]
+    })
+
+@app.route("/sw.js")
+def service_worker():
+    js = """
+    self.addEventListener('install', e => self.skipWaiting());
+    self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+    self.addEventListener('fetch', e => {
+      e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    });
+    """
+    return Response(js, mimetype="application/javascript")
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
