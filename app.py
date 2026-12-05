@@ -1,4 +1,5 @@
-import base64
+import struct
+import zlib
 from flask import Flask, Response, jsonify, redirect, render_template_string, request, url_for
 from hava_motoru import (
     analiz_getir,
@@ -11,14 +12,50 @@ from hava_motoru import (
 
 app = Flask(__name__)
 
-# Android Chrome PWA kurulumu için geçerli PNG ikon (1x1 -> tarayıcı ölçekler, manifest doğrulamasından geçer)
-_ICON_PNG_B64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAACXBIWXMAAAsTAAALEwEAmpwYAAAA"
-    "B3RJTUUH6gwFCis26k2+1gAAAB1pVFh0Q29tbWVudAAAAAAAQ3JlYXRlZCB3aXRoIEdJTVBkLmUH"
-    "AAAAaklEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgZ04A"
-    "AAG2x0eSAAAAAElFTkSuQmCC"
-)
+
+def _png_olustur(boyut: int = 192) -> bytes:
+    """Saf Python ile koyu zemin üzerinde güneş/hava simgeli gerçek PNG üretir."""
+    bg = (15, 23, 42, 255)
+    ring = (56, 189, 248, 255)
+    sun = (251, 191, 36, 255)
+
+    cx = (boyut - 1) / 2.0
+    cy = (boyut - 1) / 2.0
+    r_sun = boyut * 0.22
+    r_inner = boyut * 0.36
+    r_outer = boyut * 0.41
+
+    raw = bytearray()
+    for y in range(boyut):
+        raw.append(0)  # PNG filter type 0 (None)
+        dy = y - cy
+        for x in range(boyut):
+            dx = x - cx
+            dist = (dx * dx + dy * dy) ** 0.5
+            if dist <= r_sun:
+                px = sun
+            elif r_inner <= dist <= r_outer:
+                px = ring
+            else:
+                px = bg
+            raw.extend(px)
+
+    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+        return struct.pack("!I", len(data)) + chunk_type + data + struct.pack("!I", crc)
+
+    ihdr = struct.pack("!IIBBBBB", boyut, boyut, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(raw), level=6)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", idat)
+        + _chunk(b"IEND", b"")
+    )
+
+
+_ICON_192 = _png_olustur(192)
+_ICON_512 = _png_olustur(512)
 
 HTML_SABLON = """
 <!doctype html>
@@ -30,7 +67,8 @@ HTML_SABLON = """
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <title>{{ veri.konum }} - Hava Analizi</title>
   <style>
     :root {
@@ -980,9 +1018,14 @@ def varsayilanlari_geri_yukle():
     return redirect(url_for("index", durum=mesaj))
 
 
-@app.route("/icon.png")
-def pwa_icon():
-    return Response(base64.b64decode(_ICON_PNG_B64), mimetype="image/png")
+@app.route("/icon-192.png")
+def pwa_icon_192():
+    return Response(_ICON_192, mimetype="image/png")
+
+
+@app.route("/icon-512.png")
+def pwa_icon_512():
+    return Response(_ICON_512, mimetype="image/png")
 
 
 @app.route("/manifest.json")
@@ -997,13 +1040,13 @@ def manifest():
         "theme_color": "#0f172a",
         "icons": [
             {
-                "src": "/icon.png",
+                "src": "/icon-192.png",
                 "sizes": "192x192",
                 "type": "image/png",
-                "purpose": "any maskable"
+                "purpose": "any"
             },
             {
-                "src": "/icon.png",
+                "src": "/icon-512.png",
                 "sizes": "512x512",
                 "type": "image/png",
                 "purpose": "any maskable"
