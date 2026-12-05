@@ -765,7 +765,7 @@ def open_meteo_cek(lat: float, lon: float, model: str | None = None, etiket: str
         params["models"] = model
 
     try:
-        r = requests.get(url, params=params, timeout=10)
+        r = requests.get(url, params=params, timeout=5)
         r.raise_for_status()
         cur = r.json().get("current", {})
         if not cur:
@@ -803,7 +803,7 @@ def met_no_cek(lat: float, lon: float) -> dict | None:
     url = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
     params = {"lat": round(lat, 4), "lon": round(lon, 4)}
     try:
-        r = requests.get(url, params=params, headers=HEADERS, timeout=10)
+        r = requests.get(url, params=params, headers=HEADERS, timeout=5)
         r.raise_for_status()
         timeseries = r.json().get("properties", {}).get("timeseries", [])
         if not timeseries:
@@ -891,7 +891,7 @@ def mgm_cek(konum_adi: str) -> dict | None:
             "https://servis.mgm.gov.tr/web/merkezler",
             params={"il": il},
             headers=MGM_HEADERS,
-            timeout=10,
+            timeout=5,
         )
         if r_merkez.status_code != 200:
             return None
@@ -918,7 +918,7 @@ def mgm_cek(konum_adi: str) -> dict | None:
             "https://servis.mgm.gov.tr/web/sondurumlar",
             params={"merkezid": merkez_id},
             headers=MGM_HEADERS,
-            timeout=10,
+            timeout=5,
         )
         if r_son.status_code != 200:
             return None
@@ -974,7 +974,7 @@ def saatlik_tahmin_getir(lat: float, lon: float, saat_sayisi: int = 24) -> list[
         "forecast_days": 3,
     }
     try:
-        r = requests.get(url, params=params, timeout=10)
+        r = requests.get(url, params=params, timeout=5)
         r.raise_for_status()
         hourly = r.json().get("hourly", {})
         zamanlar = hourly.get("time", [])
@@ -1070,7 +1070,7 @@ def gunluk_haftalik_15gun_getir(lat: float, lon: float) -> tuple[dict | None, di
         "donem": "-",
     }
     try:
-        r = requests.get(url, params=params, timeout=10)
+        r = requests.get(url, params=params, timeout=5)
         r.raise_for_status()
         daily = r.json().get("daily", {})
         tarihler = daily.get("time", [])
@@ -1164,7 +1164,7 @@ def coklu_model_7gun_cek(lat: float, lon: float) -> dict:
         "forecast_days": 7,
     }
     try:
-        r = requests.get(url, params=params, timeout=10)
+        r = requests.get(url, params=params, timeout=5)
         r.raise_for_status()
         daily = r.json().get("daily", {})
         tarihler = daily.get("time", [])
