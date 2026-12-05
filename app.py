@@ -1,4 +1,5 @@
-from flask import Flask, jsonify, redirect, render_template_string, request, url_for
+import base64
+from flask import Flask, Response, jsonify, redirect, render_template_string, request, url_for
 from hava_motoru import (
     analiz_getir,
     konum_ekle,
@@ -10,12 +11,26 @@ from hava_motoru import (
 
 app = Flask(__name__)
 
+# Android Chrome PWA kurulumu için geçerli PNG ikon (1x1 -> tarayıcı ölçekler, manifest doğrulamasından geçer)
+_ICON_PNG_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAACXBIWXMAAAsTAAALEwEAmpwYAAAA"
+    "B3RJTUUH6gwFCis26k2+1gAAAB1pVFh0Q29tbWVudAAAAAAAQ3JlYXRlZCB3aXRoIEdJTVBkLmUH"
+    "AAAAaklEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgZ04A"
+    "AAG2x0eSAAAAAElFTkSuQmCC"
+)
+
 HTML_SABLON = """
 <!doctype html>
 <html lang="tr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/icon.png">
   <title>{{ veri.konum }} - Hava Analizi</title>
   <style>
     :root {
@@ -45,6 +60,26 @@ HTML_SABLON = """
       grid-template-columns: 235px minmax(0, 1fr);
       gap: 16px;
       align-items: start;
+    }
+    .mobil-ust-bar {
+      display: none;
+    }
+    .mobil-menu-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mobil-menu-btn:active {
+      border-color: var(--accent);
+      color: var(--accent);
     }
     .sidebar {
       background: var(--card);
@@ -392,45 +427,46 @@ HTML_SABLON = """
 
     @media (max-width: 880px) {
       .app-layout { grid-template-columns: 1fr; }
-      .sidebar {
-        position: static;
+      .mobil-ust-bar {
         display: flex;
-        overflow-x: auto;
+        align-items: center;
+        justify-content: flex-start;
+      }
+      .sidebar {
+        display: none;
+        position: static;
+        flex-direction: column;
+        width: 100%;
         gap: 6px;
-        padding: 8px;
+        padding: 10px;
+      }
+      .sidebar.acik {
+        display: flex;
       }
       .sidebar-title { display: none; }
-      .nav-btn { width: auto; white-space: nowrap; padding: 8px 11px; font-size: 0.8rem; }
+      .nav-btn {
+        width: 100%;
+        white-space: normal;
+        text-align: left;
+        padding: 10px 12px;
+        font-size: 0.88rem;
+      }
       .summary-grid { grid-template-columns: 1fr; }
     }
-
-@media (max-width: 768px) {
-  .sidebar {
-    display: flex !important;
-    flex-direction: column !important;
-    overflow-x: visible !important;
-    width: 100% !important;
-    gap: 8px !important;
-  }
-  .nav-btn {
-    width: 100% !important;
-    white-space: normal !important;
-    text-align: left !important;
-  }
-}
-}
   </style>
-<meta name="theme-color" content="#0b1320">
-<link rel="manifest" href="/manifest.json">
-<script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-  }
-</script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    }
+  </script>
 </head>
 <body>
   <div class="app-layout">
-    <aside class="sidebar">
+    <div class="mobil-ust-bar">
+      <button type="button" class="mobil-menu-btn" id="mobilMenuBtn">☰ Menü</button>
+    </div>
+
+    <aside class="sidebar" id="solSidebar">
       <div class="sidebar-title">Menü</div>
       <button type="button" class="nav-btn active" data-view="view-gunluk">☀️ Günlük (Ana Ekran)</button>
       <button type="button" class="nav-btn" data-view="view-7gun">📅 7 Günlük</button>
@@ -775,6 +811,16 @@ HTML_SABLON = """
   </div>
 
   <script>
+    // Mobil sol 3 çizgi menü aç/kapa
+    const mobilMenuBtn = document.getElementById("mobilMenuBtn");
+    const solSidebar = document.getElementById("solSidebar");
+
+    if (mobilMenuBtn && solSidebar) {
+      mobilMenuBtn.addEventListener("click", () => {
+        solSidebar.classList.toggle("acik");
+      });
+    }
+
     // Sol menü geçişi
     const navButtons = document.querySelectorAll(".nav-btn[data-view]");
     const viewSections = document.querySelectorAll(".view-section");
@@ -788,6 +834,11 @@ HTML_SABLON = """
         btn.classList.add("active");
         const hedef = document.getElementById(hedefId);
         if (hedef) hedef.classList.add("active");
+
+        // Mobilde seçim yapınca menüyü otomatik kapat
+        if (solSidebar) {
+          solSidebar.classList.remove("acik");
+        }
       });
     });
 
@@ -929,7 +980,10 @@ def varsayilanlari_geri_yukle():
     return redirect(url_for("index", durum=mesaj))
 
 
-from flask import Response, jsonify
+@app.route("/icon.png")
+def pwa_icon():
+    return Response(base64.b64decode(_ICON_PNG_B64), mimetype="image/png")
+
 
 @app.route("/manifest.json")
 def manifest():
@@ -939,17 +993,24 @@ def manifest():
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#0b1320",
-        "theme_color": "#0b1320",
+        "background_color": "#0f172a",
+        "theme_color": "#0f172a",
         "icons": [
             {
-                "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23122238'/%3E%3Ccircle cx='96' cy='96' r='44' fill='%23f59e0b'/%3E%3C/svg%3E",
+                "src": "/icon.png",
                 "sizes": "192x192",
-                "type": "image/svg+xml",
-                "purpose": "any"
+                "type": "image/png",
+                "purpose": "any maskable"
+            },
+            {
+                "src": "/icon.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable"
             }
         ]
     })
+
 
 @app.route("/sw.js")
 def service_worker():
@@ -961,5 +1022,7 @@ def service_worker():
     });
     """
     return Response(js, mimetype="application/javascript")
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
