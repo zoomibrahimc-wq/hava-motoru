@@ -1,0 +1,28 @@
+name: Saatlik Hava Kaydı
+
+on:
+  schedule:
+    # Her 3 saatte bir UTC'de çalışır (TSİ 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00, 00:00)
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+
+jobs:
+  kayit-tetikle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Kayıt uç noktasını tetikle
+        env:
+          HAVA_MOTORU_URL: ${{ vars.HAVA_MOTORU_URL }}
+        run: |
+          if [ -z "$HAVA_MOTORU_URL" ]; then
+            echo "HAVA_MOTORU_URL repository variable tanımlı değil; işlem atlanıyor."
+            echo "GitHub > Settings > Secrets and variables > Actions > Variables altından ekleyebilirsiniz."
+            exit 0
+          fi
+          TARGET="${HAVA_MOTORU_URL%/}/api/kayit"
+          echo "POST $TARGET"
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" -X POST --max-time 120 "$TARGET")
+          echo "HTTP durumu: $HTTP_CODE"
+          cat response.json || true
+          test "$HTTP_CODE" -ge 200 -a "$HTTP_CODE" -lt 300

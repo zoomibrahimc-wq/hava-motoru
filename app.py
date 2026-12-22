@@ -1,61 +1,36 @@
-import struct
-import zlib
-from flask import Flask, Response, jsonify, redirect, render_template_string, request, url_for
+import os
+from pathlib import Path
+import threading
+import time
+from urllib.parse import urlencode
+from flask import (
+    Flask,
+    Response,
+    jsonify,
+    redirect,
+    render_template_string,
+    request,
+    send_from_directory,
+    url_for,
+)
 from hava_motoru import (
     analiz_getir,
+    depo_turu,
     konum_ekle,
     konum_kaldir,
     konum_listesi,
+    tum_konumlari_kaydet,
     varsayilanlari_yukle,
     yer_onerileri_getir,
 )
 
 app = Flask(__name__)
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-
-def _png_olustur(boyut: int = 192) -> bytes:
-    """Saf Python ile koyu zemin üzerinde güneş/hava simgeli gerçek PNG üretir."""
-    bg = (15, 23, 42, 255)
-    ring = (56, 189, 248, 255)
-    sun = (251, 191, 36, 255)
-
-    cx = (boyut - 1) / 2.0
-    cy = (boyut - 1) / 2.0
-    r_sun = boyut * 0.22
-    r_inner = boyut * 0.36
-    r_outer = boyut * 0.41
-
-    raw = bytearray()
-    for y in range(boyut):
-        raw.append(0)  # PNG filter type 0 (None)
-        dy = y - cy
-        for x in range(boyut):
-            dx = x - cx
-            dist = (dx * dx + dy * dy) ** 0.5
-            if dist <= r_sun:
-                px = sun
-            elif r_inner <= dist <= r_outer:
-                px = ring
-            else:
-                px = bg
-            raw.extend(px)
-
-    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
-        return struct.pack("!I", len(data)) + chunk_type + data + struct.pack("!I", crc)
-
-    ihdr = struct.pack("!IIBBBBB", boyut, boyut, 8, 6, 0, 0, 0)
-    idat = zlib.compress(bytes(raw), level=6)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", ihdr)
-        + _chunk(b"IDAT", idat)
-        + _chunk(b"IEND", b"")
-    )
-
-
-_ICON_192 = _png_olustur(192)
-_ICON_512 = _png_olustur(512)
+KAYIT_BEKLEME_SN = 1800  # 30 dakika
+_kayit_lock = threading.Lock()
+_kayit_calisiyor = False
+_son_kayit_ts = 0.0
 
 HTML_SABLON = """
 <!doctype html>
@@ -81,6 +56,7 @@ HTML_SABLON = """
       --danger: #f87171;
       --ok: #4ade80;
       --warn: #fbbf24;
+      --rain: #60a5fa;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -99,9 +75,7 @@ HTML_SABLON = """
       gap: 16px;
       align-items: start;
     }
-    .mobil-ust-bar {
-      display: none;
-    }
+    .mobil-ust-bar { display: none; }
     .mobil-menu-btn {
       background: var(--card);
       color: var(--text);
@@ -115,10 +89,7 @@ HTML_SABLON = """
       align-items: center;
       gap: 8px;
     }
-    .mobil-menu-btn:active {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
+    .mobil-menu-btn:active { border-color: var(--accent); color: var(--accent); }
     .sidebar {
       background: var(--card);
       border: 1px solid var(--border);
@@ -162,11 +133,7 @@ HTML_SABLON = """
       border-color: var(--accent);
       color: var(--accent);
     }
-    .main-content {
-      display: grid;
-      gap: 14px;
-      min-width: 0;
-    }
+    .main-content { display: grid; gap: 14px; min-width: 0; }
     .view-section { display: none; gap: 14px; }
     .view-section.active { display: grid; }
 
@@ -212,6 +179,27 @@ HTML_SABLON = """
       font-size: 0.76rem;
       color: var(--text);
       white-space: nowrap;
+    }
+    .consensus-badge {
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: rgba(74, 222, 128, 0.12);
+      color: var(--ok);
+      border-color: rgba(74, 222, 128, 0.35);
+    }
+    .consensus-orta {
+      background: rgba(251, 191, 36, 0.12);
+      color: var(--warn);
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+    .consensus-dusuk {
+      background: rgba(248, 113, 113, 0.12);
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.35);
     }
     .center-controls {
       display: flex;
@@ -259,7 +247,7 @@ HTML_SABLON = """
       padding: 6px 8px;
       font-size: 0.82rem;
     }
-    input[type="text"] { width: 175px; }
+    input[type="text"] { width: 190px; }
     .muted { color: var(--muted); font-size: 0.78rem; margin-top: 3px; }
     .mesaj-ok { color: var(--ok); font-size: 0.82rem; }
     .mesaj-hata { color: var(--danger); font-size: 0.82rem; }
@@ -300,9 +288,14 @@ HTML_SABLON = """
       flex-wrap: wrap;
     }
     .alert-left { display: flex; align-items: flex-start; gap: 10px; }
+    .alert-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .alert-don, .alert-kar {
       background: rgba(56, 189, 248, 0.12);
       border-color: rgba(56, 189, 248, 0.45);
+    }
+    .alert-yagis {
+      background: rgba(96, 165, 250, 0.16);
+      border-color: rgba(96, 165, 250, 0.55);
     }
     .alert-don-risk, .alert-ruzgar {
       background: rgba(251, 191, 36, 0.12);
@@ -322,6 +315,16 @@ HTML_SABLON = """
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .risk-pill {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 0.72rem;
       font-weight: 700;
       white-space: nowrap;
     }
@@ -379,6 +382,7 @@ HTML_SABLON = """
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 18px;
+      overflow-x: auto;
     }
     .panel-header {
       display: flex;
@@ -394,7 +398,7 @@ HTML_SABLON = """
 
     .forecast-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
       gap: 8px;
     }
     .hour-box {
@@ -417,6 +421,17 @@ HTML_SABLON = """
       background: rgba(56, 189, 248, 0.14);
       color: var(--accent);
       border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .spread-pill {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-top: 3px;
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.25);
     }
     .hour-temp { font-size: 1.02rem; font-weight: 700; margin: 2px 0; }
     .delta-badge {
@@ -462,14 +477,22 @@ HTML_SABLON = """
     th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
     th { color: var(--muted); font-weight: 500; font-size: 0.8rem; }
     tr:last-child td { border-bottom: none; }
+    tr.aykiri-satir { opacity: 0.62; }
+    .outlier-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      border-radius: 999px;
+      background: rgba(248, 113, 113, 0.16);
+      color: var(--danger);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+    }
 
     @media (max-width: 880px) {
       .app-layout { grid-template-columns: 1fr; }
-      .mobil-ust-bar {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-      }
+      .mobil-ust-bar { display: flex; align-items: center; justify-content: flex-start; }
       .sidebar {
         display: none;
         position: static;
@@ -478,18 +501,11 @@ HTML_SABLON = """
         gap: 6px;
         padding: 10px;
       }
-      .sidebar.acik {
-        display: flex;
-      }
+      .sidebar.acik { display: flex; }
       .sidebar-title { display: none; }
-      .nav-btn {
-        width: 100%;
-        white-space: normal;
-        text-align: left;
-        padding: 10px 12px;
-        font-size: 0.88rem;
-      }
+      .nav-btn { width: 100%; white-space: normal; text-align: left; padding: 10px 12px; font-size: 0.88rem; }
       .summary-grid { grid-template-columns: 1fr; }
+      input[type="text"] { width: 155px; }
     }
   </style>
   <script>
@@ -511,7 +527,7 @@ HTML_SABLON = """
       <button type="button" class="nav-btn" data-view="view-15gun">🗓️ 15 Günlük</button>
       <button type="button" class="nav-btn" data-view="view-radar">🛰️ Canlı Radar</button>
       <button type="button" class="nav-btn" data-view="view-kaynak">📊 Kaynak Karşılaştırması</button>
-      <button type="button" class="nav-btn" data-view="view-karne">🎯 Model Karnesi (Yerel Doğrulama)</button>
+      <button type="button" class="nav-btn" data-view="view-karne">🎯 Model Karnesi (Doğrulama)</button>
     </aside>
 
     <main class="main-content">
@@ -530,52 +546,56 @@ HTML_SABLON = """
               {% if veri.anlik_durum and veri.anlik_durum != '-' %}
                 <span class="weather-badge">{{ veri.anlik_durum }}</span>
               {% endif %}
+              {% if veri.guven_ozeti and veri.guven_ozeti.kaynak_sayisi > 0 %}
+                <span class="consensus-badge {% if veri.guven_ozeti.seviye == 'Orta' %}consensus-orta{% elif veri.guven_ozeti.seviye == 'Düşük' %}consensus-dusuk{% endif %}">
+                  {{ veri.guven_ozeti.kaynak_sayisi }} Kaynak{% if veri.guven_ozeti.sapma is not none %} • ±{{ veri.guven_ozeti.sapma }}°C{% endif %} • {{ veri.guven_ozeti.seviye }} Uyum
+                </span>
+              {% endif %}
             </div>
             <div class="muted">
               {{ veri.koordinat }} • {{ veri.guncelleme }} • {{ "Önbellek" if veri.onbellekten else "Canlı" }}
+              {% if veri.guven_ozeti and veri.guven_ozeti.aykiri_sayisi > 0 %}
+                • {{ veri.guven_ozeti.aykiri_sayisi }} aykırı değer filtrelendi
+              {% endif %}
             </div>
           </div>
 
           <div class="center-controls">
-            {% if konumlar %}
-              <form method="get" action="/" style="display:inline-flex; gap:6px; align-items:center;">
-                <select name="konum" onchange="this.form.submit()">
-                  {% for k in konumlar %}
-                    <option value="{{ k.id }}" {% if k.id == veri.konum_id %}selected{% endif %}>{{ k.ad }}</option>
-                  {% endfor %}
-                </select>
-                <a href="/?konum={{ veri.konum_id }}&yenile=1" class="btn btn-secondary">Canlı Yenile</a>
-              </form>
+            <form method="get" action="/" id="konumSecForm" style="display:inline-flex; gap:6px; align-items:center;">
+              <select name="konum" id="konumSelect">
+                {% for k in konumlar %}
+                  <option value="{{ k.id }}" {% if k.id == veri.konum_id %}selected{% endif %}>{{ k.ad }}</option>
+                {% endfor %}
+              </select>
+              <a href="{{ yenile_url }}" class="btn btn-secondary" id="yenileBtn">Canlı Yenile</a>
+            </form>
 
-              {% if veri.konum_id %}
-                <form method="post" action="{{ url_for('sehir_kaldir') }}" style="display:inline;">
-                  <input type="hidden" name="konum_id" value="{{ veri.konum_id }}">
-                  <input type="hidden" name="aktif_konum" value="{{ veri.konum_id }}">
-                  <button type="submit" class="btn btn-danger">Kaldır</button>
-                </form>
-              {% endif %}
-            {% else %}
-              <form method="post" action="{{ url_for('varsayilanlari_geri_yukle') }}" style="display:inline;">
-                <button type="submit" class="btn btn-secondary">Varsayılanları Yükle</button>
-              </form>
-            {% endif %}
+            <form method="post" action="{{ url_for('sehir_kaldir') }}" id="kaldirForm" style="display:inline;">
+              <input type="hidden" name="konum_id" value="{{ veri.konum_id }}">
+              <input type="hidden" name="aktif_konum" value="{{ veri.konum_id }}">
+              <button type="submit" class="btn btn-danger" id="kaldirBtn">Kaldır</button>
+            </form>
+
+            <form method="post" action="{{ url_for('varsayilanlari_geri_yukle') }}" id="varsayilanForm" style="display:none;">
+              <button type="submit" class="btn btn-secondary" id="varsayilanBtn">Varsayılanları Yükle</button>
+            </form>
           </div>
         </div>
 
         <div class="add-wrap">
           <form method="post" action="{{ url_for('sehir_ekle') }}" class="add-form" id="sehirForm">
             <input type="hidden" name="aktif_konum" value="{{ veri.konum_id }}">
-            <input type="text" name="sehir_adi" id="sehirInput" autocomplete="off" placeholder="Şehir veya ilçe">
+            <input type="text" name="sehir_adi" id="sehirInput" autocomplete="off" placeholder="Şehir veya ilçe ara...">
             <button type="submit" class="btn">Şehir Ekle</button>
           </form>
           <div class="preview-box" id="onizlemeKutu"></div>
         </div>
 
         {% if durum_mesaji %}
-          <div class="mesaj-ok">{{ durum_mesaji }}</div>
+          <div class="mesaj-ok" id="durumMesaji">{{ durum_mesaji }}</div>
         {% endif %}
         {% if hata_mesaji %}
-          <div class="mesaj-hata">{{ hata_mesaji }}</div>
+          <div class="mesaj-hata" id="hataMesaji">{{ hata_mesaji }}</div>
         {% endif %}
       </div>
 
@@ -592,7 +612,10 @@ HTML_SABLON = """
                 <div class="alert-msg">{{ u.mesaj }}</div>
               </div>
             </div>
-            <span class="prob-pill">%{{ u.yuzde }} İhtimal</span>
+            <div class="alert-right">
+              {% if u.risk %}<span class="risk-pill">{{ u.risk }}</span>{% endif %}
+              <span class="prob-pill">%{{ u.yuzde }} İhtimal</span>
+            </div>
           </div>
           {% endfor %}
         </div>
@@ -613,6 +636,9 @@ HTML_SABLON = """
             <div>Hissedilen: <strong>{{ veri.gunluk.hissedilen_min }}° / {{ veri.gunluk.hissedilen_max }}°C</strong></div>
             <div>Yağış: <strong>{{ veri.gunluk.yagis_mm }} mm</strong></div>
             <div>Rüzgar: <strong>{{ veri.gunluk.ruzgar_kmh }} km/sa</strong></div>
+            {% if veri.gunluk.model_sapma is not none %}
+              <div>Model Sapması: <strong>±{{ veri.gunluk.model_sapma }}°C ({{ veri.gunluk.model_sayisi }} model)</strong></div>
+            {% endif %}
           </div>
         </div>
         {% endif %}
@@ -669,8 +695,8 @@ HTML_SABLON = """
 
         <div class="card">
           <div class="panel-header">
-            <h2>7 Günlük Tahmini Değişim</h2>
-            <span class="panel-sub">Günlük hava olayı ihtimali (%), en düşük/yüksek sıcaklık ve tepe farkı</span>
+            <h2>7 Günlük Çoklu Model Tahmini</h2>
+            <span class="panel-sub">ECMWF, ICON ve GFS ağırlıklı ortalaması ile model sapması (±°C)</span>
           </div>
           <div class="forecast-grid">
             {% for g in veri.haftalik.gunler %}
@@ -687,6 +713,9 @@ HTML_SABLON = """
               </div>
               <div class="hour-sub">Hiss. {{ g.hissedilen_min }}°/{{ g.hissedilen_max }}°</div>
               <div class="hour-sub">{{ g.ruzgar_kmh }} km/sa • {{ g.yagis_mm }} mm</div>
+              {% if g.model_sapma is not none %}
+                <div><span class="spread-pill">±{{ g.model_sapma }}° • {{ g.model_sayisi }} model</span></div>
+              {% endif %}
             </div>
             {% endfor %}
           </div>
@@ -787,8 +816,11 @@ HTML_SABLON = """
             </thead>
             <tbody>
               {% for k in veri.kaynaklar %}
-              <tr>
-                <td><strong>{{ k.kaynak }}</strong></td>
+              <tr class="{% if k.aykiri %}aykiri-satir{% endif %}">
+                <td>
+                  <strong>{{ k.kaynak }}</strong>
+                  {% if k.aykiri %}<span class="outlier-badge" title="Medyandan 4.5°C'den fazla saptığı için ortalamadan çıkarıldı">Aykırı</span>{% endif %}
+                </td>
                 <td>{{ k.ikon }} {{ k.durum }}</td>
                 <td>{{ k.sicaklik }}°C</td>
                 <td>{{ k.hissedilen ~ '°C' if k.hissedilen is not none else '-' }}</td>
@@ -808,7 +840,7 @@ HTML_SABLON = """
         {% if veri.karne and veri.karne.vadeler %}
         <div class="card">
           <div class="panel-header">
-            <h2>Model Karnesi (Yerel Doğrulama)</h2>
+            <h2>Model Karnesi (Doğrulama)</h2>
             <span class="panel-sub">Kayıtlı gün: {{ veri.karne.toplam_gerceklesen }} • 3+ gün doğrulanan vadede ağırlıklar otomatik güncellenir</span>
           </div>
           <div class="summary-grid">
@@ -849,6 +881,156 @@ HTML_SABLON = """
   </div>
 
   <script>
+    const VARSAYILAN_KONUMLAR = {{ konumlar | tojson }};
+    const AKTIF_KONUM = {{ {
+      "id": veri.konum_id,
+      "ad": veri.konum,
+      "lat": veri.lat,
+      "lon": veri.lon
+    } | tojson }};
+    const STORAGE_KEY = "hava_motoru_konumlar_v1";
+    const VIEW_KEY = "hava_motoru_aktif_gorunum";
+
+    function depoOku() {
+      try {
+        const ham = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        return {
+          eklenenler: Array.isArray(ham.eklenenler) ? ham.eklenenler : [],
+          silinenler: Array.isArray(ham.silinenler) ? ham.silinenler : [],
+        };
+      } catch (e) {
+        return { eklenenler: [], silinenler: [] };
+      }
+    }
+
+    function depoYaz(depo) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(depo));
+      } catch (e) {}
+    }
+
+    function slugYap(metin) {
+      const tr = {"ç":"c","ğ":"g","ı":"i","ö":"o","ş":"s","ü":"u","Ç":"c","Ğ":"g","İ":"i","Ö":"o","Ş":"s","Ü":"u"};
+      return String(metin || "")
+        .split("").map((ch) => tr[ch] || ch).join("")
+        .toLowerCase()
+        .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    }
+
+    function birlesikListe() {
+      const depo = depoOku();
+      const silinenSet = new Set(depo.silinenler);
+      const liste = [];
+      const gorulen = new Set();
+
+      VARSAYILAN_KONUMLAR.forEach((k) => {
+        if (!silinenSet.has(k.id)) {
+          liste.push({ ...k, ozel: false });
+          gorulen.add(k.id);
+        }
+      });
+
+      depo.eklenenler.forEach((k) => {
+        if (k && k.id && k.ad && k.lat !== undefined && k.lon !== undefined && !gorulen.has(k.id)) {
+          liste.push({ ...k, ozel: true });
+          gorulen.add(k.id);
+        }
+      });
+
+      if (AKTIF_KONUM && AKTIF_KONUM.id && !gorulen.has(AKTIF_KONUM.id) && !silinenSet.has(AKTIF_KONUM.id)) {
+        liste.push({ ...AKTIF_KONUM, ozel: true });
+      }
+      return liste;
+    }
+
+    function konumUrl(k, yenile) {
+      const params = new URLSearchParams();
+      if (k && k.id) params.set("konum", k.id);
+      if (k && k.ozel && k.ad && k.lat !== undefined && k.lon !== undefined) {
+        params.set("ad", k.ad);
+        params.set("lat", String(k.lat));
+        params.set("lon", String(k.lon));
+      }
+      if (yenile) params.set("yenile", "1");
+      const hash = window.location.hash || "";
+      return `/?${params.toString()}${hash}`;
+    }
+
+    const konumSelect = document.getElementById("konumSelect");
+    const varsayilanForm = document.getElementById("varsayilanForm");
+    const kaldirForm = document.getElementById("kaldirForm");
+    const yenileBtn = document.getElementById("yenileBtn");
+
+    function dropdownYenile() {
+      if (!konumSelect) return;
+      const liste = birlesikListe();
+      konumSelect.innerHTML = "";
+      liste.forEach((k) => {
+        const opt = document.createElement("option");
+        opt.value = k.id;
+        opt.textContent = k.ad;
+        if (k.id === AKTIF_KONUM.id) opt.selected = true;
+        konumSelect.appendChild(opt);
+      });
+      if (varsayilanForm) {
+        const depo = depoOku();
+        varsayilanForm.style.display = depo.silinenler.length > 0 ? "inline" : "none";
+      }
+    }
+
+    dropdownYenile();
+
+    if (konumSelect) {
+      konumSelect.addEventListener("change", () => {
+        const liste = birlesikListe();
+        const secilen = liste.find((k) => k.id === konumSelect.value);
+        if (secilen) {
+          window.location.href = konumUrl(secilen, false);
+        }
+      });
+    }
+
+    if (yenileBtn) {
+      yenileBtn.addEventListener("click", (ev) => {
+        const liste = birlesikListe();
+        const secilen = liste.find((k) => k.id === AKTIF_KONUM.id) || AKTIF_KONUM;
+        if (secilen && secilen.id) {
+          ev.preventDefault();
+          window.location.href = konumUrl(secilen, true);
+        }
+      });
+    }
+
+    if (kaldirForm) {
+      kaldirForm.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const depo = depoOku();
+        const hedefId = AKTIF_KONUM.id;
+        depo.eklenenler = depo.eklenenler.filter((k) => k.id !== hedefId);
+        if (VARSAYILAN_KONUMLAR.some((k) => k.id === hedefId) && !depo.silinenler.includes(hedefId)) {
+          depo.silinenler.push(hedefId);
+        }
+        depoYaz(depo);
+        const kalan = birlesikListe().filter((k) => k.id !== hedefId);
+        if (kalan.length > 0) {
+          window.location.href = konumUrl(kalan[0], false);
+        } else {
+          dropdownYenile();
+        }
+      });
+    }
+
+    if (varsayilanForm) {
+      varsayilanForm.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const depo = depoOku();
+        depo.silinenler = [];
+        depoYaz(depo);
+        window.location.href = "/";
+      });
+    }
+
     // Mobil sol 3 çizgi menü aç/kapa
     const mobilMenuBtn = document.getElementById("mobilMenuBtn");
     const solSidebar = document.getElementById("solSidebar");
@@ -859,74 +1041,146 @@ HTML_SABLON = """
       });
     }
 
-    // Sol menü geçişi
-    const navButtons = document.querySelectorAll(".nav-btn[data-view]");
+    // Sekme geçişi ve görünümü hatırlama
+    const navButtons = document.querySelectorAll(".nav-btn");
     const viewSections = document.querySelectorAll(".view-section");
+
+    function gorunumAc(hedefId) {
+      const hedef = document.getElementById(hedefId);
+      if (!hedef) return;
+      navButtons.forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === hedefId));
+      viewSections.forEach((s) => s.classList.toggle("active", s.id === hedefId));
+      try { sessionStorage.setItem(VIEW_KEY, hedefId); } catch (e) {}
+      if (window.location.hash !== `#${hedefId}`) {
+        history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${hedefId}`);
+      }
+    }
 
     navButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const hedefId = btn.getAttribute("data-view");
-        navButtons.forEach((b) => b.classList.remove("active"));
-        viewSections.forEach((s) => s.classList.remove("active"));
-
-        btn.classList.add("active");
-        const hedef = document.getElementById(hedefId);
-        if (hedef) hedef.classList.add("active");
-
-        // Mobilde seçim yapınca menüyü otomatik kapat
-        if (solSidebar) {
-          solSidebar.classList.remove("acik");
-        }
+        gorunumAc(hedefId);
+        if (solSidebar) solSidebar.classList.remove("acik");
       });
     });
 
-    // Şehir ekleme önizlemesi
+    const hashGorunum = (window.location.hash || "").replace(/^#/, "");
+    let kayitliGorunum = "";
+    try { kayitliGorunum = sessionStorage.getItem(VIEW_KEY) || ""; } catch (e) {}
+    if (hashGorunum && document.getElementById(hashGorunum)) {
+      gorunumAc(hashGorunum);
+    } else if (kayitliGorunum && document.getElementById(kayitliGorunum)) {
+      gorunumAc(kayitliGorunum);
+    }
+
+    // Şehir ekleme önizlemesi (XSS-güvenli + AbortController + 350ms debounce)
     const input = document.getElementById("sehirInput");
     const kutu = document.getElementById("onizlemeKutu");
     const form = document.getElementById("sehirForm");
     let zamanlayici = null;
+    let aktifController = null;
 
     function kutuyuKapat() {
       kutu.style.display = "none";
       kutu.innerHTML = "";
     }
 
+    function ozelKonumKaydetVeGit(item) {
+      const depo = depoOku();
+      const id = slugYap(item.ad) || "konum";
+      depo.silinenler = depo.silinenler.filter((x) => x !== id);
+      const varsayilan = VARSAYILAN_KONUMLAR.find((v) => v.id === id || v.ad.toLowerCase() === item.ad.toLowerCase());
+      if (varsayilan) {
+        depo.silinenler = depo.silinenler.filter((x) => x !== varsayilan.id);
+        depoYaz(depo);
+        window.location.href = konumUrl({ ...varsayilan, ozel: false }, false);
+        return;
+      }
+      if (!depo.eklenenler.some((e) => e.id === id)) {
+        depo.eklenenler.push({ id, ad: item.ad, lat: Number(item.lat), lon: Number(item.lon) });
+      }
+      depoYaz(depo);
+      window.location.href = konumUrl({ id, ad: item.ad, lat: item.lat, lon: item.lon, ozel: true }, false);
+    }
+
     async function oneriGetir(metin) {
-      if (metin.trim().length < 2) {
+      const sorgu = metin.trim();
+      if (sorgu.length < 2) {
         kutuyuKapat();
         return;
       }
+      if (aktifController) aktifController.abort();
+      aktifController = new AbortController();
+
       try {
-        const yanit = await fetch(`/yer-oneri?q=${encodeURIComponent(metin.trim())}`);
+        const yanit = await fetch(`/yer-oneri?q=${encodeURIComponent(sorgu)}`, {
+          signal: aktifController.signal,
+        });
         const liste = await yanit.json();
-        if (!liste.length) {
-          kutu.innerHTML = '<div class="preview-empty">Eşleşen konum bulunamadı</div>';
+        kutu.innerHTML = "";
+        if (!Array.isArray(liste) || !liste.length) {
+          const emptyDiv = document.createElement("div");
+          emptyDiv.className = "preview-empty";
+          emptyDiv.textContent = "Eşleşen konum bulunamadı";
+          kutu.appendChild(emptyDiv);
           kutu.style.display = "block";
           return;
         }
-        kutu.innerHTML = "";
         liste.forEach((item) => {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "preview-item";
-          btn.innerHTML = `<div class="preview-title">${item.ad}</div><div class="preview-sub">${item.alt_bilgi}</div>`;
+
+          const titleDiv = document.createElement("div");
+          titleDiv.className = "preview-title";
+          titleDiv.textContent = item.ad || "";
+
+          const subDiv = document.createElement("div");
+          subDiv.className = "preview-sub";
+          subDiv.textContent = item.alt_bilgi || "";
+
+          btn.appendChild(titleDiv);
+          btn.appendChild(subDiv);
           btn.addEventListener("click", () => {
-            input.value = item.ad;
             kutuyuKapat();
-            form.submit();
+            ozelKonumKaydetVeGit(item);
           });
           kutu.appendChild(btn);
         });
         kutu.style.display = "block";
       } catch (e) {
-        kutuyuKapat();
+        if (e.name !== "AbortError") kutuyuKapat();
       }
     }
 
-    input.addEventListener("input", () => {
-      clearTimeout(zamanlayici);
-      zamanlayici = setTimeout(() => oneriGetir(input.value), 200);
-    });
+    if (form) {
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const sorgu = (input.value || "").trim();
+        if (sorgu.length < 2) return;
+        try {
+          const yanit = await fetch(`/yer-oneri?q=${encodeURIComponent(sorgu)}`);
+          const liste = await yanit.json();
+          if (Array.isArray(liste) && liste.length > 0) {
+            ozelKonumKaydetVeGit(liste[0]);
+          } else {
+            kutu.innerHTML = "";
+            const emptyDiv = document.createElement("div");
+            emptyDiv.className = "preview-empty";
+            emptyDiv.textContent = "Eşleşen konum bulunamadı";
+            kutu.appendChild(emptyDiv);
+            kutu.style.display = "block";
+          }
+        } catch (e) {}
+      });
+    }
+
+    if (input) {
+      input.addEventListener("input", () => {
+        clearTimeout(zamanlayici);
+        zamanlayici = setTimeout(() => oneriGetir(input.value), 350);
+      });
+    }
 
     document.addEventListener("click", (ev) => {
       if (!ev.target.closest(".add-wrap")) {
@@ -947,7 +1201,7 @@ HTML_SABLON = """
         tab.classList.add("active");
         const overlay = tab.getAttribute("data-overlay");
         const product = tab.getAttribute("data-product");
-        radarFrame.src = `https://embed.windy.com/embed2.html?lat=${aktifLat}&lon=${aktifLon}&detailLat=${aktifLat}&detailLon=${aktifLon}&zoom=8&level=surface&overlay=${overlay}&product=${product}&menu=&message=true&marker=true&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1`;
+        radarFrame.src = `https://embed.windy.com/embed2.html?lat=${encodeURIComponent(aktifLat)}&lon=${encodeURIComponent(aktifLon)}&detailLat=${encodeURIComponent(aktifLat)}&detailLon=${encodeURIComponent(aktifLon)}&zoom=8&level=surface&overlay=${encodeURIComponent(overlay)}&product=${encodeURIComponent(product)}&menu=&message=true&marker=true&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1`;
       });
     });
   </script>
@@ -963,14 +1217,37 @@ def _koordinat_ayir(koordinat_metni: str) -> tuple[str, str]:
     return "", ""
 
 
-@app.route("/", methods=["GET"])
-def index():
+def _istek_analizi():
     konum_id = request.args.get("konum", "")
     zorla = request.args.get("yenile") == "1"
+    ad = request.args.get("ad") or None
+    lat = request.args.get("lat")
+    lon = request.args.get("lon")
+    return analiz_getir(
+        konum_id=konum_id,
+        zorla_yenile=zorla,
+        lat=lat,
+        lon=lon,
+        konum_adi=ad,
+    )
+
+
+def _yenile_linki(veri: dict) -> str:
+    params = {"konum": veri.get("konum_id", ""), "yenile": "1"}
+    konum_ids = {k["id"] for k in konum_listesi()}
+    if veri.get("konum_id") and veri.get("konum_id") not in konum_ids:
+        params["ad"] = veri.get("konum", "")
+        params["lat"] = str(veri.get("lat", ""))
+        params["lon"] = str(veri.get("lon", ""))
+    return f"/?{urlencode(params)}"
+
+
+@app.route("/", methods=["GET"])
+def index():
     durum_mesaji = request.args.get("durum") or None
     hata_mesaji = request.args.get("hata") or None
 
-    veri = analiz_getir(konum_id=konum_id, zorla_yenile=zorla)
+    veri = _istek_analizi()
     lat, lon = _koordinat_ayir(veri.get("koordinat", ""))
     return render_template_string(
         HTML_SABLON,
@@ -980,7 +1257,44 @@ def index():
         hata_mesaji=hata_mesaji,
         lat=lat,
         lon=lon,
+        yenile_url=_yenile_linki(veri),
     )
+
+
+@app.get("/api/analiz")
+def api_analiz():
+    return jsonify(_istek_analizi())
+
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "depo": depo_turu()})
+
+
+@app.post("/api/kayit")
+def api_kayit():
+    global _kayit_calisiyor, _son_kayit_ts
+    simdi_ts = time.time()
+    with _kayit_lock:
+        if _kayit_calisiyor:
+            return jsonify({"atlandi": True, "mesaj": "Kayıt işlemi zaten sürüyor."}), 200
+        gecen = simdi_ts - _son_kayit_ts
+        if _son_kayit_ts > 0 and gecen < KAYIT_BEKLEME_SN:
+            return jsonify({
+                "atlandi": True,
+                "mesaj": "Yakın zamanda kayıt alındı.",
+                "kalan_sn": int(KAYIT_BEKLEME_SN - gecen),
+            }), 200
+        _kayit_calisiyor = True
+
+    try:
+        ozet = tum_konumlari_kaydet()
+        with _kayit_lock:
+            _son_kayit_ts = time.time()
+        return jsonify({"atlandi": False, **ozet}), 200
+    finally:
+        with _kayit_lock:
+            _kayit_calisiyor = False
 
 
 @app.get("/yer-oneri")
@@ -1020,12 +1334,16 @@ def varsayilanlari_geri_yukle():
 
 @app.route("/icon-192.png")
 def pwa_icon_192():
-    return Response(_ICON_192, mimetype="image/png")
+    resp = send_from_directory(STATIC_DIR, "icon-192.png", mimetype="image/png")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.route("/icon-512.png")
 def pwa_icon_512():
-    return Response(_ICON_512, mimetype="image/png")
+    resp = send_from_directory(STATIC_DIR, "icon-512.png", mimetype="image/png")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.route("/manifest.json")
@@ -1043,29 +1361,65 @@ def manifest():
                 "src": "/icon-192.png",
                 "sizes": "192x192",
                 "type": "image/png",
-                "purpose": "any"
+                "purpose": "any",
             },
             {
                 "src": "/icon-512.png",
                 "sizes": "512x512",
                 "type": "image/png",
-                "purpose": "any maskable"
-            }
-        ]
+                "purpose": "any maskable",
+            },
+        ],
     })
 
 
 @app.route("/sw.js")
 def service_worker():
     js = """
-    self.addEventListener('install', e => self.skipWaiting());
-    self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-    self.addEventListener('fetch', e => {
-      e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    const CACHE_NAME = 'hava-motoru-v2';
+    const STATIC_ASSETS = ['/manifest.json', '/icon-192.png', '/icon-512.png'];
+
+    self.addEventListener('install', (event) => {
+      event.waitUntil(
+        caches.open(CACHE_NAME)
+          .then((cache) => cache.addAll(STATIC_ASSETS))
+          .catch(() => {})
+          .then(() => self.skipWaiting())
+      );
+    });
+
+    self.addEventListener('activate', (event) => {
+      event.waitUntil(
+        caches.keys()
+          .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+          .then(() => self.clients.claim())
+      );
+    });
+
+    self.addEventListener('fetch', (event) => {
+      const req = event.request;
+      if (req.method !== 'GET') return;
+      const url = new URL(req.url);
+      if (url.origin !== self.location.origin) return;
+      if (url.pathname === '/api/kayit' || url.pathname === '/yer-oneri') return;
+
+      event.respondWith(
+        fetch(req)
+          .then((resp) => {
+            if (resp && resp.ok && resp.type === 'basic') {
+              const copy = resp.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            }
+            return resp;
+          })
+          .catch(() => caches.match(req))
+      );
     });
     """
     return Response(js, mimetype="application/javascript")
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    host = "0.0.0.0" if os.environ.get("K_SERVICE") else "127.0.0.1"
+    port = int(os.environ.get("PORT", "8080"))
+    app.run(host=host, port=port, debug=False)
