@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection tahmin_kayitlari (ID: {konum_id}__{tahmin_tarihi}__{hedef_tarih}__{model}) ->
+//     konum_id: string (required, <= 120)
+//     tahmin_tarihi: string YYYY-MM-DD (required)
+//     hedef_tarih: string YYYY-MM-DD (required)
+//     vade: string 'kisa'|'orta'|'uzun' (required)
+//     model: string 'ecmwf_ifs025'|'icon_seamless'|'gfs_seamless' (required)
+//     min_sic: number|null (optional)
+//     max_sic: number|null (optional)
+//     guncellendi: string ISO-8601 (optional, <= 40)
+//
+//   Collection gerceklesenler (ID: {konum_id}__{tarih}) ->
+//     konum_id: string (required, <= 120)
+//     tarih: string YYYY-MM-DD (required)
+//     min_sic: number (required)
+//     max_sic: number (required)
+//     kaynak: string (required, <= 64)
+//     olcum_sayisi: int (optional)
+//     kesin_gunluk: bool (optional)
+//     guncellendi: string ISO-8601 (optional, <= 40)
+//
+// Access Matrix:
+//   All reads and writes are performed exclusively by the Python backend service
+//   using server-side Google Cloud credentials (google-cloud-firestore), which
+//   bypasses client security rules. No browser/client Firebase SDK access exists.
+//   Collection tahmin_kayitlari -> get/list/create/update/delete: denied to clients (server only)
+//   Collection gerceklesenler   -> get/list/create/update/delete: denied to clients (server only)
+//   All other paths             -> get/list/create/update/delete: denied (default deny)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tahmin_kayitlari/{docId} {
+      allow read, write: if false;
+    }
+
+    match /gerceklesenler/{docId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "TahminKaydi": {
+      "title": "Tahmin Kaydı",
+      "description": "Bir konum için belirli bir tarihte üretilen günlük çoklu model (ECMWF, ICON, GFS) sıcaklık tahmini. Yalnızca sunucu tarafı tarafından yazılıp okunur.",
+      "type": "object",
+      "properties": {
+        "konum_id": {
+          "type": "string",
+          "description": "Konum tanımlayıcısı",
+          "maxLength": 120
+        },
+        "tahmin_tarihi": {
+          "type": "string",
+          "description": "Tahminin kaydedildiği tarih (YYYY-AA-GG, Europe/Istanbul)",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "hedef_tarih": {
+          "type": "string",
+          "description": "Tahminin hedef tarihi (YYYY-AA-GG)",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "vade": {
+          "type": "string",
+          "description": "Vade sınıfı: kisa, orta veya uzun",
+          "enum": ["kisa", "orta", "uzun"]
+        },
+        "model": {
+          "type": "string",
+          "description": "Tahmin modeli kimliği",
+          "enum": ["ecmwf_ifs025", "icon_seamless", "gfs_seamless"]
+        },
+        "min_sic": {
+          "type": ["number", "null"],
+          "description": "Tahmin edilen günlük minimum sıcaklık (°C)"
+        },
+        "max_sic": {
+          "type": ["number", "null"],
+          "description": "Tahmin edilen günlük maksimum sıcaklık (°C)"
+        },
+        "guncellendi": {
+          "type": "string",
+          "description": "Son güncelleme zamanı (ISO 8601)",
+          "maxLength": 40
+        }
+      },
+      "required": ["konum_id", "tahmin_tarihi", "hedef_tarih", "vade", "model"]
+    },
+    "GerceklesenKaydi": {
+      "title": "Gerçekleşen Kaydı",
+      "description": "Bir konum için gözlemlenen veya önceki günden tamamlanan günlük min/max sıcaklık kaydı. Yalnızca sunucu tarafı tarafından yazılıp okunur.",
+      "type": "object",
+      "properties": {
+        "konum_id": {
+          "type": "string",
+          "description": "Konum tanımlayıcısı",
+          "maxLength": 120
+        },
+        "tarih": {
+          "type": "string",
+          "description": "Gözlem tarihi (YYYY-AA-GG, Europe/Istanbul)",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "min_sic": {
+          "type": "number",
+          "description": "Gözlemlenen günlük minimum sıcaklık (°C)"
+        },
+        "max_sic": {
+          "type": "number",
+          "description": "Gözlemlenen günlük maksimum sıcaklık (°C)"
+        },
+        "kaynak": {
+          "type": "string",
+          "description": "Gözlem kaynağı (ör. MGM, Open-Meteo Gözlem, Ortalama)",
+          "maxLength": 64
+        },
+        "olcum_sayisi": {
+          "type": "integer",
+          "description": "Gün içinde alınan gözlem sayısı"
+        },
+        "kesin_gunluk": {
+          "type": "boolean",
+          "description": "Günlük min/max değerinin tamamlanmış günlük gözlemden gelip gelmediği"
+        },
+        "guncellendi": {
+          "type": "string",
+          "description": "Son güncelleme zamanı (ISO 8601)",
+          "maxLength": 40
+        }
+      },
+      "required": ["konum_id", "tarih", "min_sic", "max_sic", "kaynak"]
+    }
+  },
+  "firestore": {
+    "/tahmin_kayitlari/{docId}": {
+      "schema": "TahminKaydi",
+      "description": "Model doğrulama için günlük çoklu model tahmin kayıtları (yalnızca sunucu erişimi)"
+    },
+    "/gerceklesenler/{docId}": {
+      "schema": "GerceklesenKaydi",
+      "description": "Model karnesi için günlük gerçekleşen sıcaklık kayıtları (yalnızca sunucu erişimi)"
+    }
+  }
+}

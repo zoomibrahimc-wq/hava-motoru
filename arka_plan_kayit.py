@@ -1,11 +1,17 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import hava_motoru
 
-print(f"[{datetime.now().isoformat()}] Kayit basladi")
-if hasattr(hava_motoru, "dogrulama_kaydet"):
-    hava_motoru.dogrulama_kaydet()
-elif hasattr(hava_motoru, "tum_konumlari_kaydet"):
-    hava_motoru.tum_konumlari_kaydet()
-elif hasattr(hava_motoru, "veri_getir"):
-    hava_motoru.veri_getir("tekirdag-suleymanpasa", yenile=True)
-print(f"[{datetime.now().isoformat()}] Kayit bitti")
+TR_TZ = ZoneInfo("Europe/Istanbul")
+
+if __name__ == "__main__":
+    print(f"[{datetime.now(TR_TZ).isoformat()}] Kayit basladi ({hava_motoru.depo_turu()})")
+    ozet = hava_motoru.tum_konumlari_kaydet()
+    print(
+        f"[{datetime.now(TR_TZ).isoformat()}] Kayit bitti | "
+        f"Toplam: {ozet['toplam']}, Basarili: {ozet['basarili']}, "
+        f"Hatali: {ozet['hatali']}, Sure: {ozet['sure_sn']} sn"
+    )
+    if ozet["hatalar"]:
+        for hata in ozet["hatalar"]:
+            print(f"  - Hata: {hata}")
