@@ -1,0 +1,13 @@
+vendor/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env*
+dogrulama.db*
+konumlar.json
+.firebaserc
+firebase-applet-config.json
+.DS_Store
+android-widget/build/
+*.jks
