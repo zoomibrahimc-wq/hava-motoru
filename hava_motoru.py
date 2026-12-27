@@ -2137,6 +2137,7 @@ def _open_meteo_saatlik_15gun_cek(
                 "ruzgar_kmh": ruzgarlar[idx] if idx < len(ruzgarlar) else None,
                 "ruzgar_yon_derece": yonler[idx] if idx < len(yonler) else None,
                 "ruzgar_hamle_kmh": hamleler[idx] if idx < len(hamleler) else None,
+                "kod": kod,
                 "ikon": durum_bilgi["ikon"],
                 "durum": durum_bilgi["durum"],
                 "kar_var": durum_bilgi["kar"] or kar_cm > 0,
@@ -2952,6 +2953,129 @@ def tum_konumlari_kaydet(konum_id_listesi: list[str] | None = None) -> dict:
         "hatali": len(hatalar),
         "hatalar": hatalar,
         "sure_sn": round(time.time() - baslangic, 2),
+    }
+
+
+def ikon_kodu_coz(
+    hava_kodu: int | None,
+    durum: str | None = None,
+    saat: str | None = None,
+    gece_destegi: bool = True,
+) -> str:
+    gece = False
+    if gece_destegi:
+        try:
+            saat_val = int(str(saat).split(":")[0]) if saat else simdi_tr().hour
+        except (TypeError, ValueError):
+            saat_val = simdi_tr().hour
+        gece = saat_val < 6 or saat_val >= 19
+
+    if hava_kodu is not None:
+        k = int(hava_kodu)
+        if k == 0:
+            return "clear_night" if gece else "clear_day"
+        if k in (1, 2):
+            return "partly_cloudy_night" if gece else "partly_cloudy_day"
+        if k == 3:
+            return "cloudy"
+        if k in (45, 48):
+            return "fog"
+        if k in (51, 53, 55, 56, 57):
+            return "drizzle"
+        if k in (61, 63):
+            return "rain"
+        if k in (65, 66, 67, 80, 81, 82):
+            return "heavy_rain"
+        if k in (71, 73, 75, 77, 85, 86):
+            return "snow"
+        if k in (95, 96, 99):
+            return "storm"
+
+    metin = (durum or "").strip().lower()
+    if "gök" in metin or "fırtına" in metin or "yıldırım" in metin:
+        return "storm"
+    if "karla karışık" in metin or "kky" in metin:
+        return "sleet"
+    if "kar" in metin:
+        return "snow"
+    if "kuvvetli yağ" in metin or "sağanak" in metin:
+        return "heavy_rain"
+    if "çise" in metin or "hafif yağ" in metin:
+        return "drizzle"
+    if "yağmur" in metin or "yağış" in metin:
+        return "rain"
+    if "sis" in metin or "pus" in metin or "duman" in metin:
+        return "fog"
+    if "çok bulut" in metin or "kapalı" in metin:
+        return "cloudy"
+    if "parçalı" in metin or "az bulut" in metin:
+        return "partly_cloudy_night" if gece else "partly_cloudy_day"
+    if "açık" in metin or "güneş" in metin:
+        return "clear_night" if gece else "clear_day"
+    return "partly_cloudy_night" if gece else "partly_cloudy_day"
+
+
+def widget_verisi_olustur(veri: dict) -> dict:
+    anlik_detay = veri.get("anlik_detay") or {}
+    guven = veri.get("guven_ozeti") or {}
+    guncelleme = str(veri.get("guncelleme") or "")
+    saat_parca = guncelleme.split(" ")[1][:5] if " " in guncelleme else simdi_tr().strftime("%H:%M")
+
+    # Anlık hava kodu varsa onu kullan, yoksa Türkçe durum metninden çöz
+    birincil_kod = None
+    for k in veri.get("kaynaklar") or []:
+        if k.get("hava_kodu") is not None and not k.get("aykiri"):
+            birincil_kod = k.get("hava_kodu")
+            break
+
+    gunler_ham = (veri.get("haftalik") or {}).get("gunler") or []
+    gunler = []
+    for g in gunler_ham[:5]:
+        try:
+            gun_kisa = GUN_ISIMLERI[datetime.strptime(g["tarih"], "%Y-%m-%d").weekday()]
+        except (KeyError, ValueError, TypeError):
+            gun_kisa = str(g.get("gun_adi") or "")[:3]
+        gunler.append({
+            "gun": gun_kisa,
+            "ikon_kodu": ikon_kodu_coz(g.get("kod"), g.get("durum"), gece_destegi=False),
+            "min": round(float(g["min"])) if g.get("min") is not None else None,
+            "max": round(float(g["max"])) if g.get("max") is not None else None,
+            "yagis_mm": round(float(g.get("yagis_mm") or 0.0), 1),
+        })
+
+    saatlik_ham = veri.get("saatlik") or []
+    saatler = []
+    for idx in (0, 3, 6, 9, 12):
+        if idx >= len(saatlik_ham):
+            break
+        s = saatlik_ham[idx]
+        saatler.append({
+            "saat": s.get("saat", ""),
+            "ikon_kodu": ikon_kodu_coz(s.get("kod"), s.get("durum"), saat=s.get("saat"), gece_destegi=True),
+            "sicaklik": round(float(s["sicaklik"])) if s.get("sicaklik") is not None else None,
+            "yagis_mm": round(float(s.get("yagis_mm") or 0.0), 1),
+        })
+
+    sic = veri.get("ortalama_sicaklik")
+    his = veri.get("ortalama_hissedilen")
+    ruz = anlik_detay.get("ruzgar_kmh")
+    nem = anlik_detay.get("nem")
+
+    return {
+        "konum_id": veri.get("konum_id", ""),
+        "konum": veri.get("konum", ""),
+        "guncelleme_saat": saat_parca,
+        "sicaklik": (round(float(sic), 1) + 0.0) if sic is not None else None,
+        "hissedilen": (round(float(his), 1) + 0.0) if his is not None else None,
+        "durum": veri.get("anlik_durum") or "-",
+        "ikon_kodu": ikon_kodu_coz(birincil_kod if (veri.get("anlik_durum") in (None, "-", "")) else None, veri.get("anlik_durum"), saat=saat_parca, gece_destegi=True),
+        "ruzgar_yon": anlik_detay.get("ruzgar_yon_etiket") or "-",
+        "ruzgar_kmh": round(float(ruz)) if ruz is not None else None,
+        "nem": round(float(nem)) if nem is not None else None,
+        "kaynak_sayisi": guven.get("kaynak_sayisi", 0),
+        "uyum_seviye": guven.get("seviye", ""),
+        "gunler": gunler,
+        "saatler": saatler,
     }
 
 

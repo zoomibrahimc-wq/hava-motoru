@@ -18,3 +18,5 @@ coverage/
 *.map
 *.d.ts
 *.tsbuildinfo
+android-widget/
+*.jks

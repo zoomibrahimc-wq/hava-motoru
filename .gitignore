@@ -9,3 +9,5 @@ konumlar.json
 .firebaserc
 firebase-applet-config.json
 .DS_Store
+android-widget/build/
+*.jks

@@ -21,6 +21,7 @@ from hava_motoru import (
     konum_listesi,
     tum_konumlari_kaydet,
     varsayilanlari_yukle,
+    widget_verisi_olustur,
     yer_onerileri_getir,
 )
 
@@ -94,6 +95,28 @@ def index():
 @app.get("/api/analiz")
 def api_analiz():
     return jsonify(_istek_analizi())
+
+
+@app.get("/api/widget")
+def api_widget():
+    veri = _istek_analizi()
+    return jsonify(widget_verisi_olustur(veri))
+
+
+@app.get("/indir/hava-motoru.apk")
+def indir_android_widget():
+    apk_path = STATIC_DIR / "hava-motoru-widget.apk"
+    if not apk_path.exists():
+        return jsonify({"hata": "Android widget paketi bulunamadı."}), 404
+    resp = send_from_directory(
+        STATIC_DIR,
+        "hava-motoru-widget.apk",
+        mimetype="application/vnd.android.package-archive",
+        as_attachment=True,
+        download_name="hava-motoru-widget.apk",
+    )
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.get("/health")

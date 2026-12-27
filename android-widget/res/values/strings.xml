@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hava Motoru</string>
+    <string name="widget_label">Hava Motoru (Saat + 5 Gün)</string>
+    <string name="config_title">Widget Ayarları</string>
+    <string name="default_city">Süleymanpaşa, Tekirdağ</string>
+</resources>
