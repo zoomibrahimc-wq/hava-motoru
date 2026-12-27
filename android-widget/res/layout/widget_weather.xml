@@ -155,11 +155,12 @@
     </LinearLayout>
 
     <!-- Divider 1 -->
-    <View
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="#33FFFFFF"
-        android:layout_marginBottom="8dp" />
+        android:layout_marginBottom="8dp"
+        android:contentDescription="@null" />
 
     <!-- Condition / Wind / Humidity line -->
     <TextView
@@ -217,11 +218,12 @@
     </LinearLayout>
 
     <!-- Divider 2 -->
-    <View
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="#33FFFFFF"
-        android:layout_marginBottom="10dp" />
+        android:layout_marginBottom="10dp"
+        android:contentDescription="@null" />
 
     <!-- 5-Step 3-Hourly Forecast Row -->
     <LinearLayout
