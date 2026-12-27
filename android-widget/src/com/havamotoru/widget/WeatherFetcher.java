@@ -7,6 +7,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 public final class WeatherFetcher {
     public static final String PRIMARY_BASE = "https://hava-motoru.cloud.run";
@@ -39,6 +40,23 @@ public final class WeatherFetcher {
         return sb.toString();
     }
 
+    public static String buildAppUrlByCoords(double lat, double lon) {
+        return PRIMARY_BASE
+                + "/?lat=" + enc(String.format(Locale.US, "%.4f", lat))
+                + "&lon=" + enc(String.format(Locale.US, "%.4f", lon));
+    }
+
+    public static String fetchWidgetJsonByCoords(double lat, double lon, boolean yenile) {
+        String path = "/api/widget?lat=" + enc(String.format(Locale.US, "%.4f", lat))
+                + "&lon=" + enc(String.format(Locale.US, "%.4f", lon))
+                + (yenile ? "&yenile=1" : "");
+        String body = httpGet(PRIMARY_BASE + path);
+        if (body != null) {
+            return body;
+        }
+        return httpGet(FALLBACK_BASE + path);
+    }
+
     public static String fetchWidgetJson(String konumId, String konumAd, String lat, String lon, boolean ozel, boolean yenile) {
         String path = buildWidgetQuery(konumId, konumAd, lat, lon, ozel, yenile);
         String body = httpGet(PRIMARY_BASE + path);
@@ -65,7 +83,7 @@ public final class WeatherFetcher {
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(15000);
-            conn.setRequestProperty("User-Agent", "HavaMotoruAndroidWidget/1.0");
+            conn.setRequestProperty("User-Agent", "HavaMotoruAndroidWidget/1.2");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {
                 return null;

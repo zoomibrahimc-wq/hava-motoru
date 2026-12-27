@@ -1,3 +1,4 @@
+import hashlib
 import os
 from pathlib import Path
 import threading
@@ -27,6 +28,20 @@ from hava_motoru import (
 
 app = Flask(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def _hesapla_asset_surumu() -> str:
+    h = hashlib.sha256()
+    bulundu = False
+    for dosya in ("style.css", "app.js"):
+        yol = STATIC_DIR / dosya
+        if yol.exists():
+            h.update(yol.read_bytes())
+            bulundu = True
+    return h.hexdigest()[:8] if bulundu else "v5"
+
+
+ASSET_VERSION = _hesapla_asset_surumu()
 
 KAYIT_BEKLEME_SN = 1800  # 30 dakika
 _kayit_lock = threading.Lock()
@@ -89,6 +104,7 @@ def index():
         lat=lat,
         lon=lon,
         yenile_url=_yenile_linki(veri),
+        asset_v=ASSET_VERSION,
     )
 
 
@@ -229,10 +245,10 @@ def manifest():
 @app.route("/sw.js")
 def service_worker():
     js = """
-const CACHE_NAME = 'hava-motoru-v4';
+const CACHE_NAME = 'hava-motoru-__ASSET_VERSION__';
 const STATIC_ASSETS = [
-  '/static/style.css',
-  '/static/app.js',
+  '/static/style.css?v=__ASSET_VERSION__',
+  '/static/app.js?v=__ASSET_VERSION__',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
@@ -274,7 +290,7 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(req))
   );
 });
-"""
+""".replace("__ASSET_VERSION__", ASSET_VERSION)
     resp = Response(js.strip(), mimetype="application/javascript")
     resp.headers["Cache-Control"] = "no-cache"
     return resp

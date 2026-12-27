@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
   <title>{{ veri.konum }} — Hava Motoru</title>
 </head>
 <body>
@@ -901,6 +901,78 @@
         <p class="empty-note">Üst seviye atmosfer (850/500 hPa ve kar sınırı) verisi şu an kullanılamıyor. Biraz sonra yeniden deneyin.</p>
       </section>
       {% endif %}
+      {% set th = veri.get('tarim_hava') or {} %}
+      {% if th.get('aktif') %}
+      <section class="panel" aria-labelledby="tarimAqiBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="tarimAqiBaslik">Hava Kalitesi, UV &amp; Toprak / Tarım</h2>
+            <p class="panel-sub">{{ th.get('tarim_not') or 'Dış mekan, hava kalitesi ve toprak nem/sıcaklık özeti' }}</p>
+          </div>
+          {% if th.get('aqi') is not none %}
+            <span class="aqi-pill aqi-{{ th.get('aqi_seviye', 'bilinmiyor') }}">AQI {{ th.aqi }} • {{ th.aqi_etiket }}</span>
+          {% endif %}
+        </div>
+
+        <div class="tarim-grid">
+          <div class="tarim-col">
+            <div class="tarim-col-title">Hava Kalitesi &amp; UV</div>
+            <div class="tarim-stats">
+              <div class="readout-item">
+                <span class="readout-label">Avrupa AQI</span>
+                <span class="readout-value num">{% if th.get('aqi') is not none %}{{ th.aqi }} <small class="unit">{{ th.aqi_etiket }}</small>{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">PM2.5</span>
+                <span class="readout-value num">{% if th.get('pm2_5') is not none %}{{ th.pm2_5 }} <small class="unit">µg/m³</small>{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">PM10</span>
+                <span class="readout-value num">{% if th.get('pm10') is not none %}{{ th.pm10 }} <small class="unit">µg/m³</small>{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Toz</span>
+                <span class="readout-value num">{% if th.get('toz') is not none %}{{ th.toz }} <small class="unit">µg/m³</small>{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Anlık UV</span>
+                <span class="readout-value num">{% if th.get('uv_anlik') is not none %}{{ th.uv_anlik }}{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Günlük Maks UV</span>
+                <span class="readout-value num">{% if th.get('uv_maks') is not none %}{{ th.uv_maks }} <small class="unit">{{ th.uv_etiket }}</small>{% else %}—{% endif %}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tarim-col">
+            <div class="tarim-col-title">Toprak &amp; Tarım</div>
+            <div class="tarim-stats">
+              <div class="readout-item">
+                <span class="readout-label">Toprak (0 cm)</span>
+                <span class="readout-value num">{% if th.get('toprak_0cm_c') is not none %}{{ th.toprak_0cm_c }}°C{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Kök Bölgesi (6 cm)</span>
+                <span class="readout-value num">{% if th.get('toprak_6cm_c') is not none %}{{ th.toprak_6cm_c }}°C{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Yüzey Nemi</span>
+                <span class="readout-value num">{% if th.get('toprak_nem_yuzde') is not none %}%{{ th.toprak_nem_yuzde }}{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Kök Nemi</span>
+                <span class="readout-value num">{% if th.get('toprak_nem_kok_yuzde') is not none %}%{{ th.toprak_nem_kok_yuzde }}{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Buharlaşma (ET₀)</span>
+                <span class="readout-value num">{% if th.get('et0_mm') is not none %}{{ th.et0_mm }} <small class="unit">mm/gün</small>{% else %}—{% endif %}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      {% endif %}
     </section>
 
     <!-- TAB 4: RADAR -->
@@ -1000,6 +1072,18 @@
         <button type="submit" class="btn-primary">Ekle</button>
       </form>
 
+      <div class="gps-row">
+        <button type="button" class="btn-gps" id="gpsKonumBtn">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+            <circle cx="12" cy="12" r="7"/>
+          </svg>
+          <span>Konumumu Kullan (GPS)</span>
+        </button>
+        <span class="gps-status" id="gpsStatus" role="status" aria-live="polite"></span>
+      </div>
+
       <div class="suggest-list" id="onizlemeKutu" role="listbox" aria-label="Arama önerileri" hidden></div>
 
       <div class="saved-section">
@@ -1019,6 +1103,6 @@
 
   <script type="application/json" id="veriJson">{{ veri | tojson }}</script>
   <script type="application/json" id="konumlarJson">{{ konumlar | tojson }}</script>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v={{ asset_v }}" defer></script>
 </body>
 </html>

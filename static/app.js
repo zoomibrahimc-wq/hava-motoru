@@ -1131,6 +1131,38 @@
   renderEnsembleBands();
   drawUpperChart();
 
+  // GPS "Konumumu Kullan" button inside City Modal
+  const gpsBtn = document.getElementById("gpsKonumBtn");
+  const gpsStatus = document.getElementById("gpsStatus");
+  if (gpsBtn) {
+    gpsBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        if (gpsStatus) gpsStatus.textContent = "Tarayıcınız konum özelliğini desteklemiyor.";
+        return;
+      }
+      gpsBtn.disabled = true;
+      if (gpsStatus) gpsStatus.textContent = "Konum alınıyor…";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(4);
+          const lon = pos.coords.longitude.toFixed(4);
+          const hash = window.location.hash || "";
+          window.location.href = `/?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}${hash}`;
+        },
+        (err) => {
+          gpsBtn.disabled = false;
+          if (!gpsStatus) return;
+          if (err && err.code === 1) {
+            gpsStatus.textContent = "Konum izni reddedildi.";
+          } else {
+            gpsStatus.textContent = "Konum alınamadı, lütfen tekrar deneyin.";
+          }
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    });
+  }
+
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);

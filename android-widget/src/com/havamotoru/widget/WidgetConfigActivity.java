@@ -1,8 +1,10 @@
 package com.havamotoru.widget;
 
+import android.Manifest;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -31,6 +33,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class WidgetConfigActivity extends Activity {
+    private static final int REQ_LOCATION = 101;
+    private static final int REQ_NOTIFICATIONS = 102;
+
     private static final String[][] DEFAULTS = {
             {"tekirdag-suleymanpasa", "Süleymanpaşa, Tekirdağ"},
             {"tekirdag-corlu", "Çorlu, Tekirdağ"},
@@ -58,8 +63,12 @@ public class WidgetConfigActivity extends Activity {
     private String selLon = "";
     private boolean selOzel = false;
     private int selBg = WidgetPrefs.DEFAULT_BG;
+    private boolean selUseGps = false;
+    private boolean selAlerts = true;
 
     private TextView selectedCityTv;
+    private Button gpsToggleBtn;
+    private Button alertsToggleBtn;
     private LinearLayout resultsBox;
     private final List<Button> bgButtons = new ArrayList<>();
     private final ExecutorService exec = Executors.newSingleThreadExecutor();
@@ -87,6 +96,8 @@ public class WidgetConfigActivity extends Activity {
         selLon = WidgetPrefs.getLon(this, appWidgetId);
         selOzel = WidgetPrefs.isOzel(this, appWidgetId);
         selBg = WidgetPrefs.getBg(this, appWidgetId);
+        selUseGps = WidgetPrefs.isUseGps(this, appWidgetId);
+        selAlerts = WidgetPrefs.isAlertsEnabled(this, appWidgetId);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.parseColor("#0B1220"));
@@ -100,14 +111,61 @@ public class WidgetConfigActivity extends Activity {
         TextView title = makeText("Widget Ayarları", 22, "#F1F5F9", true);
         root.addView(title);
 
-        TextView sub = makeText("Konum ve arka plan saydamlığını seçin", 13, "#94A3B8", false);
+        TextView sub = makeText("Konum, bildirim ve arka plan ayarlarını seçin", 13, "#94A3B8", false);
         sub.setPadding(0, dp(4), 0, dp(18));
         root.addView(sub);
 
-        selectedCityTv = makeText("Seçili: " + selAd, 14, "#38BDF8", true);
+        selectedCityTv = makeText(selectedLabel(), 14, "#38BDF8", true);
         selectedCityTv.setPadding(dp(14), dp(12), dp(14), dp(12));
         selectedCityTv.setBackground(roundRect("#111A2D", "#3338BDF8", 12));
         root.addView(selectedCityTv);
+
+        // Smart toggles: GPS & Critical Weather Alerts
+        TextView featHeading = makeText("Akıllı Özellikler", 13, "#CBD5E1", true);
+        featHeading.setPadding(0, dp(18), 0, dp(8));
+        root.addView(featHeading);
+
+        gpsToggleBtn = makeToggleButton(v -> {
+            if (!selUseGps) {
+                if (LocationHelper.hasPermission(this)) {
+                    selUseGps = true;
+                    updateToggleButtons();
+                    selectedCityTv.setText(selectedLabel());
+                } else {
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+                }
+            } else {
+                selUseGps = false;
+                updateToggleButtons();
+                selectedCityTv.setText(selectedLabel());
+            }
+        });
+        LinearLayout.LayoutParams gpsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+        );
+        gpsLp.bottomMargin = dp(8);
+        gpsToggleBtn.setLayoutParams(gpsLp);
+        root.addView(gpsToggleBtn);
+
+        alertsToggleBtn = makeToggleButton(v -> {
+            if (!selAlerts) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !AlertNotifier.hasPermission(this)) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+                } else {
+                    selAlerts = true;
+                    updateToggleButtons();
+                }
+            } else {
+                selAlerts = false;
+                updateToggleButtons();
+            }
+        });
+        LinearLayout.LayoutParams alertLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+        );
+        alertsToggleBtn.setLayoutParams(alertLp);
+        root.addView(alertsToggleBtn);
+        updateToggleButtons();
 
         // Background selector
         TextView bgHeading = makeText("Arka Plan Saydamlığı", 13, "#CBD5E1", true);
@@ -199,7 +257,9 @@ public class WidgetConfigActivity extends Activity {
                 selLat = "";
                 selLon = "";
                 selOzel = false;
-                selectedCityTv.setText("Seçili: " + selAd);
+                selUseGps = false;
+                updateToggleButtons();
+                selectedCityTv.setText(selectedLabel());
             }));
         }
 
@@ -274,7 +334,9 @@ public class WidgetConfigActivity extends Activity {
                             selLat = lat;
                             selLon = lon;
                             selOzel = true;
-                            selectedCityTv.setText("Seçili: " + selAd);
+                            selUseGps = false;
+                            updateToggleButtons();
+                            selectedCityTv.setText(selectedLabel());
                             resultsBox.removeAllViews();
                         }));
                     }
@@ -286,12 +348,83 @@ public class WidgetConfigActivity extends Activity {
     }
 
     private void saveAndFinish() {
-        WidgetPrefs.save(this, appWidgetId, selId, selAd, selLat, selLon, selOzel, selBg);
+        if (selAlerts && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !AlertNotifier.hasPermission(this)) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+            Toast.makeText(this, "Bildirim iznini onaylayıp tekrar Kaydet'e dokunun.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        WidgetPrefs.save(this, appWidgetId, selId, selAd, selLat, selLon, selOzel, selBg, selUseGps, selAlerts);
         WeatherWidgetProvider.refreshWidget(this, appWidgetId, true);
         Intent result = new Intent();
         result.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         setResult(RESULT_OK, result);
         finish();
+    }
+
+    private String selectedLabel() {
+        if (selUseGps) {
+            return "Seçili: Konumum (GPS Otomatik)";
+        }
+        return "Seçili: " + selAd;
+    }
+
+    private Button makeToggleButton(View.OnClickListener onClick) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setPadding(dp(14), dp(8), dp(14), dp(8));
+        b.setOnClickListener(onClick);
+        return b;
+    }
+
+    private void updateToggleButtons() {
+        if (gpsToggleBtn != null) {
+            gpsToggleBtn.setText((selUseGps ? "✓ " : "○ ") + "Konumumu Otomatik Kullan (GPS)");
+            gpsToggleBtn.setTextColor(Color.parseColor(selUseGps ? "#38BDF8" : "#CBD5E1"));
+            gpsToggleBtn.setTypeface(null, selUseGps ? Typeface.BOLD : Typeface.NORMAL);
+            gpsToggleBtn.setBackground(roundRect(
+                    selUseGps ? "#132A3E" : "#111A2D",
+                    selUseGps ? "#38BDF8" : "#2894A3B8",
+                    10
+            ));
+        }
+        if (alertsToggleBtn != null) {
+            alertsToggleBtn.setText((selAlerts ? "✓ " : "○ ") + "Kritik Hava Uyarı Bildirimleri");
+            alertsToggleBtn.setTextColor(Color.parseColor(selAlerts ? "#FBBF24" : "#CBD5E1"));
+            alertsToggleBtn.setTypeface(null, selAlerts ? Typeface.BOLD : Typeface.NORMAL);
+            alertsToggleBtn.setBackground(roundRect(
+                    selAlerts ? "#2A2414" : "#111A2D",
+                    selAlerts ? "#FBBF24" : "#2894A3B8",
+                    10
+            ));
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQ_LOCATION) {
+            if (granted) {
+                selUseGps = true;
+                Toast.makeText(this, "GPS konumu etkinleştirildi.", Toast.LENGTH_SHORT).show();
+            } else {
+                selUseGps = false;
+                Toast.makeText(this, "Konum izni verilmedi; seçili şehir kullanılacak.", Toast.LENGTH_SHORT).show();
+            }
+            updateToggleButtons();
+            selectedCityTv.setText(selectedLabel());
+        } else if (requestCode == REQ_NOTIFICATIONS) {
+            if (granted) {
+                selAlerts = true;
+                Toast.makeText(this, "Kritik uyarı bildirimleri etkinleştirildi.", Toast.LENGTH_SHORT).show();
+            } else {
+                selAlerts = false;
+                Toast.makeText(this, "Bildirim izni verilmedi; uyarılar yalnızca widget üzerinde görünecek.", Toast.LENGTH_SHORT).show();
+            }
+            updateToggleButtons();
+        }
     }
 
     private void updateBgButtons() {

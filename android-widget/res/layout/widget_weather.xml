@@ -261,4 +261,28 @@
             <TextView android:id="@+id/tv_h4_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-°" android:textColor="#FFFFFFFF" android:textSize="13.5sp" android:textStyle="bold" android:shadowColor="#99000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Critical Weather Alert Strip (shown only when an active warning >= 60% exists) -->
+    <TextView
+        android:id="@+id/tv_alert_strip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/widget_alert_warn"
+        android:gravity="center"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp"
+        android:text=""
+        android:textColor="#FFFFFFFF"
+        android:textSize="11.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:shadowColor="#99000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:visibility="gone" />
 </LinearLayout>

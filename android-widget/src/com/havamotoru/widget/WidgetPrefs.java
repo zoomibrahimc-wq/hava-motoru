@@ -17,6 +17,10 @@ public final class WidgetPrefs {
     }
 
     public static void save(Context ctx, int id, String konumId, String konumAd, String lat, String lon, boolean ozel, int bg) {
+        save(ctx, id, konumId, konumAd, lat, lon, ozel, bg, isUseGps(ctx, id), isAlertsEnabled(ctx, id));
+    }
+
+    public static void save(Context ctx, int id, String konumId, String konumAd, String lat, String lon, boolean ozel, int bg, boolean useGps, boolean alertsEnabled) {
         sp(ctx).edit()
                 .putString("konum_id_" + id, konumId)
                 .putString("konum_ad_" + id, konumAd)
@@ -24,6 +28,8 @@ public final class WidgetPrefs {
                 .putString("lon_" + id, lon == null ? "" : lon)
                 .putBoolean("ozel_" + id, ozel)
                 .putInt("bg_" + id, bg)
+                .putBoolean("use_gps_" + id, useGps)
+                .putBoolean("alerts_" + id, alertsEnabled)
                 .apply();
     }
 
@@ -51,6 +57,29 @@ public final class WidgetPrefs {
         return sp(ctx).getInt("bg_" + id, DEFAULT_BG);
     }
 
+    public static boolean isUseGps(Context ctx, int id) {
+        return sp(ctx).getBoolean("use_gps_" + id, false);
+    }
+
+    public static boolean isAlertsEnabled(Context ctx, int id) {
+        return sp(ctx).getBoolean("alerts_" + id, true);
+    }
+
+    public static void saveLastAlert(Context ctx, int id, String key, long ts) {
+        sp(ctx).edit()
+                .putString("last_alert_key_" + id, key == null ? "" : key)
+                .putLong("last_alert_ts_" + id, ts)
+                .apply();
+    }
+
+    public static String getLastAlertKey(Context ctx, int id) {
+        return sp(ctx).getString("last_alert_key_" + id, "");
+    }
+
+    public static long getLastAlertTs(Context ctx, int id) {
+        return sp(ctx).getLong("last_alert_ts_" + id, 0L);
+    }
+
     public static void saveCache(Context ctx, int id, String json) {
         sp(ctx).edit().putString("cache_" + id, json).apply();
     }
@@ -67,6 +96,10 @@ public final class WidgetPrefs {
                 .remove("lon_" + id)
                 .remove("ozel_" + id)
                 .remove("bg_" + id)
+                .remove("use_gps_" + id)
+                .remove("alerts_" + id)
+                .remove("last_alert_key_" + id)
+                .remove("last_alert_ts_" + id)
                 .remove("cache_" + id)
                 .apply();
     }
