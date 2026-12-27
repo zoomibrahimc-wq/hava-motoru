@@ -2064,13 +2064,16 @@ def _open_meteo_saatlik_15gun_cek(
         "hourly": (
             "temperature_2m,apparent_temperature,dew_point_2m,"
             "precipitation_probability,precipitation,snowfall,weather_code,"
-            "surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+            "surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,"
+            "soil_temperature_0cm,soil_temperature_6cm,"
+            "soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,uv_index"
         ),
         "daily": (
             "weather_code,temperature_2m_max,temperature_2m_min,"
             "apparent_temperature_max,apparent_temperature_min,"
             "precipitation_sum,snowfall_sum,precipitation_probability_max,"
-            "wind_speed_10m_max,wind_gusts_10m_max"
+            "wind_speed_10m_max,wind_gusts_10m_max,"
+            "uv_index_max,et0_fao_evapotranspiration"
         ),
         "timezone": "auto",
         "past_days": 1,
@@ -2216,9 +2219,37 @@ def _open_meteo_saatlik_15gun_cek(
         gunluk_ozet = gunler[0] if gunler else None
         haftalik_ozet = _ozet_cikar(gunler[:7])
         on_bes_gun_ozet = _ozet_cikar(gunler[:15])
-        return saatlik, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, dun_gozlem
+
+        # Toprak / UV / ET0 özeti
+        def _h_val(dizi_ad: str):
+            arr = hourly.get(dizi_ad) or []
+            if baslangic < len(arr) and arr[baslangic] is not None:
+                return float(arr[baslangic])
+            return None
+
+        bugun_d_idx = next((idx for idx, t in enumerate(tarihler) if t == bugun_str), None)
+        uv_max_arr = daily.get("uv_index_max") or []
+        et0_arr = daily.get("et0_fao_evapotranspiration") or []
+        toprak_0 = _h_val("soil_temperature_0cm")
+        toprak_6 = _h_val("soil_temperature_6cm")
+        nem_0 = _h_val("soil_moisture_0_to_1cm")
+        nem_kok = _h_val("soil_moisture_3_to_9cm")
+        uv_an = _h_val("uv_index")
+        uv_max = float(uv_max_arr[bugun_d_idx]) if (bugun_d_idx is not None and bugun_d_idx < len(uv_max_arr) and uv_max_arr[bugun_d_idx] is not None) else None
+        et0_val = float(et0_arr[bugun_d_idx]) if (bugun_d_idx is not None and bugun_d_idx < len(et0_arr) and et0_arr[bugun_d_idx] is not None) else None
+
+        toprak_uv = {
+            "toprak_0cm_c": (round(toprak_0, 1) + 0.0) if toprak_0 is not None else None,
+            "toprak_6cm_c": (round(toprak_6, 1) + 0.0) if toprak_6 is not None else None,
+            "toprak_nem_yuzde": round(nem_0 * 100) if nem_0 is not None else None,
+            "toprak_nem_kok_yuzde": round(nem_kok * 100) if nem_kok is not None else None,
+            "uv_anlik": (round(uv_an, 1) + 0.0) if uv_an is not None else None,
+            "uv_maks": (round(uv_max, 1) + 0.0) if uv_max is not None else None,
+            "et0_mm": (round(et0_val, 2) + 0.0) if et0_val is not None else None,
+        }
+        return saatlik, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, dun_gozlem, toprak_uv
     except (requests.RequestException, ValueError, TypeError):
-        return [], None, _bos_ozet(), _bos_ozet(), None
+        return [], None, _bos_ozet(), _bos_ozet(), None, {}
 
 
 def saatlik_tahmin_getir(lat: float, lon: float, saat_sayisi: int = 24) -> list[dict]:
@@ -2227,7 +2258,7 @@ def saatlik_tahmin_getir(lat: float, lon: float, saat_sayisi: int = 24) -> list[
 
 
 def gunluk_haftalik_15gun_getir(lat: float, lon: float) -> tuple[dict | None, dict, dict]:
-    _, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, _ = _open_meteo_saatlik_15gun_cek(lat, lon)
+    _, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, _, _ = _open_meteo_saatlik_15gun_cek(lat, lon)
     return gunluk_ozet, haftalik_ozet, on_bes_gun_ozet
 
 
@@ -2760,6 +2791,193 @@ def _koordinat_gecerli_mi(lat, lon) -> tuple[float, float] | None:
     return None
 
 
+_reverse_geo_cache: dict[tuple[float, float], dict] = {}
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(min(1.0, a)))
+
+
+def konum_adi_coz(lat: float, lon: float) -> tuple[str, str]:
+    en_yakin_id = None
+    en_yakin_ad = None
+    en_yakin_km = 999999.0
+    for kid, info in VARSAYILAN_KONUMLAR.items():
+        d = _haversine_km(lat, lon, float(info["lat"]), float(info["lon"]))
+        if d < en_yakin_km:
+            en_yakin_km = d
+            en_yakin_id = kid
+            en_yakin_ad = info["ad"]
+    if en_yakin_id is not None and en_yakin_km <= 12.0:
+        return en_yakin_id, en_yakin_ad
+
+    ckey = (round(lat, 2), round(lon, 2))
+    simdi_ts = time.time()
+    with _cache_lock:
+        cached = _reverse_geo_cache.get(ckey)
+        if cached and (simdi_ts - cached["zaman"]) < MGM_MERKEZ_ONBELLEK_SN:
+            return cached["id"], cached["ad"]
+
+    try:
+        r = _http_get(
+            "https://nominatim.openstreetmap.org/reverse",
+            params={
+                "lat": round(lat, 4),
+                "lon": round(lon, 4),
+                "format": "json",
+                "zoom": 10,
+                "accept-language": "tr",
+            },
+            headers=HEADERS,
+            timeout=5,
+        )
+        r.raise_for_status()
+        addr = (r.json() or {}).get("address") or {}
+        ilce = (
+            addr.get("town")
+            or addr.get("district")
+            or addr.get("city_district")
+            or addr.get("city")
+            or addr.get("county")
+            or addr.get("village")
+            or ""
+        ).strip()
+        il = (addr.get("province") or addr.get("state") or "").strip()
+        if ilce and il and il.lower() != ilce.lower():
+            ad = f"{ilce}, {il}"
+        else:
+            ad = ilce or il or "Konumum"
+        cid = (_slug_yap(ad) or "konumum")[:120]
+        with _cache_lock:
+            _reverse_geo_cache[ckey] = {"zaman": simdi_ts, "id": cid, "ad": ad}
+        return cid, ad
+    except (requests.RequestException, ValueError, TypeError):
+        return "konumum", "Konumum"
+
+
+def _bos_tarim_hava() -> dict:
+    return {
+        "aktif": False,
+        "aqi": None,
+        "aqi_etiket": "-",
+        "aqi_seviye": "bilinmiyor",
+        "pm2_5": None,
+        "pm10": None,
+        "toz": None,
+        "uv_anlik": None,
+        "uv_maks": None,
+        "uv_etiket": "-",
+        "toprak_0cm_c": None,
+        "toprak_6cm_c": None,
+        "toprak_nem_yuzde": None,
+        "toprak_nem_kok_yuzde": None,
+        "et0_mm": None,
+        "tarim_not": "",
+    }
+
+
+def _open_meteo_hava_kalitesi_cek(lat: float, lon: float) -> dict:
+    url = "https://air-quality-api.open-meteo.com/v1/air-quality"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "european_aqi,pm10,pm2_5,dust,uv_index",
+        "timezone": "auto",
+    }
+    try:
+        r = _http_get(url, params=params, headers=HEADERS, timeout=6)
+        r.raise_for_status()
+        cur = (r.json() or {}).get("current") or {}
+        if not cur:
+            return {}
+        return {
+            "aqi": int(round(float(cur["european_aqi"]))) if cur.get("european_aqi") is not None else None,
+            "pm10": (round(float(cur["pm10"]), 1) + 0.0) if cur.get("pm10") is not None else None,
+            "pm2_5": (round(float(cur["pm2_5"]), 1) + 0.0) if cur.get("pm2_5") is not None else None,
+            "toz": (round(float(cur["dust"]), 1) + 0.0) if cur.get("dust") is not None else None,
+            "uv_anlik": (round(float(cur["uv_index"]), 1) + 0.0) if cur.get("uv_index") is not None else None,
+        }
+    except (requests.RequestException, ValueError, TypeError):
+        return {}
+
+
+def _tarim_hava_olustur(aqi_veri: dict | None, toprak_uv: dict | None) -> dict:
+    sonuc = _bos_tarim_hava()
+    a = aqi_veri or {}
+    t = toprak_uv or {}
+
+    aqi = a.get("aqi")
+    if aqi is not None:
+        if aqi <= 20:
+            etiket, seviye = "İyi", "iyi"
+        elif aqi <= 40:
+            etiket, seviye = "Makul", "makul"
+        elif aqi <= 60:
+            etiket, seviye = "Orta", "orta"
+        elif aqi <= 80:
+            etiket, seviye = "Zayıf", "kotu"
+        elif aqi <= 100:
+            etiket, seviye = "Çok Zayıf", "kotu"
+        else:
+            etiket, seviye = "Tehlikeli", "kotu"
+        sonuc["aqi"] = aqi
+        sonuc["aqi_etiket"] = etiket
+        sonuc["aqi_seviye"] = seviye
+
+    sonuc["pm2_5"] = a.get("pm2_5")
+    sonuc["pm10"] = a.get("pm10")
+    sonuc["toz"] = a.get("toz")
+
+    uv_an = a.get("uv_anlik") if a.get("uv_anlik") is not None else t.get("uv_anlik")
+    uv_maks = t.get("uv_maks")
+    uv_ref = uv_maks if uv_maks is not None else uv_an
+    if uv_ref is not None:
+        if uv_ref < 3:
+            uv_etiket = "Düşük"
+        elif uv_ref < 6:
+            uv_etiket = "Orta"
+        elif uv_ref < 8:
+            uv_etiket = "Yüksek"
+        elif uv_ref < 11:
+            uv_etiket = "Çok Yüksek"
+        else:
+            uv_etiket = "Aşırı"
+    else:
+        uv_etiket = "-"
+
+    sonuc["uv_anlik"] = uv_an
+    sonuc["uv_maks"] = uv_maks
+    sonuc["uv_etiket"] = uv_etiket
+
+    sonuc["toprak_0cm_c"] = t.get("toprak_0cm_c")
+    sonuc["toprak_6cm_c"] = t.get("toprak_6cm_c")
+    sonuc["toprak_nem_yuzde"] = t.get("toprak_nem_yuzde")
+    sonuc["toprak_nem_kok_yuzde"] = t.get("toprak_nem_kok_yuzde")
+    sonuc["et0_mm"] = t.get("et0_mm")
+
+    notlar = []
+    if sonuc["toprak_0cm_c"] is not None and sonuc["toprak_0cm_c"] <= 0.5:
+        notlar.append("Zirai don riski: toprak yüzeyi donma noktasına yakın.")
+    if sonuc["toprak_nem_yuzde"] is not None:
+        if sonuc["toprak_nem_yuzde"] < 15:
+            notlar.append("Toprak yüzeyi kuru; sulama ihtiyacı artabilir.")
+        elif sonuc["toprak_nem_yuzde"] >= 40:
+            notlar.append("Toprak doygun / ıslak; tarla sürümü için elverişsiz olabilir.")
+    if sonuc["toz"] is not None and sonuc["toz"] >= 25:
+        notlar.append("Belirgin toz taşınımı mevcut; hassas gruplar dikkatli olmalı.")
+    sonuc["tarim_not"] = " ".join(notlar) if notlar else "Hava kalitesi ve toprak koşulları dış mekan ve tarım için genel olarak normal."
+    sonuc["aktif"] = any(
+        sonuc.get(k) is not None
+        for k in ("aqi", "pm2_5", "uv_maks", "toprak_0cm_c", "toprak_nem_yuzde")
+    )
+    return sonuc
+
+
 def analiz_getir(
     konum_id: str | None = None,
     zorla_yenile: bool = False,
@@ -2777,6 +2995,12 @@ def analiz_getir(
         lat_val, lon_val = gecerli_koord
         konum_adi_son = temiz_ad
         bilinen_konum_mu = False
+    elif gecerli_koord is not None:
+        lat_val, lon_val = gecerli_koord
+        coz_id, coz_ad = konum_adi_coz(lat_val, lon_val)
+        secili_id = str(coz_id)[:120]
+        konum_adi_son = coz_ad
+        bilinen_konum_mu = secili_id in tum_konumlar
     elif konum_id and konum_id in tum_konumlar:
         secili_id = konum_id[:120]
         konum_bilgi = tum_konumlar[konum_id]
@@ -2804,6 +3028,7 @@ def analiz_getir(
             "kaynaklar": [],
             "saatlik": [],
             "derin_analiz": _derin_analiz_olustur(None, None),
+            "tarim_hava": _bos_tarim_hava(),
             "ensemble_ozet": _bos_ensemble_ozet(),
             "model_matrisi": {"gunler": [], "satirlar": []},
             "karne": {"toplam_gerceklesen": 0, "bias_aktif": False, "vadeler": []},
@@ -2841,18 +3066,20 @@ def analiz_getir(
 
     mgm_kullan = (secili_id in VARSAYILAN_KONUMLAR) or _turkiye_icinde_mi(lat_val, lon_val)
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
         f_cm = pool.submit(_open_meteo_coklu_model_cek, lat_val, lon_val)
         f_s15 = pool.submit(_open_meteo_saatlik_15gun_cek, lat_val, lon_val, 24)
         f_uh = pool.submit(_open_meteo_ust_hava_cek, lat_val, lon_val)
         f_ens = pool.submit(_open_meteo_ensemble_cek, lat_val, lon_val)
+        f_aqi = pool.submit(_open_meteo_hava_kalitesi_cek, lat_val, lon_val)
         f_met = pool.submit(met_no_cek, lat_val, lon_val)
         f_mgm = pool.submit(mgm_cek, konum_adi_son) if mgm_kullan else None
 
         cm_anlik, coklu_model, rakim_cm = f_cm.result()
-        saatlik, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, dun_gozlem = f_s15.result()
+        saatlik, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, dun_gozlem, toprak_uv = f_s15.result()
         ust_hava = f_uh.result()
         ensemble_ozet = f_ens.result()
+        aqi_veri = f_aqi.result()
         met_veri = f_met.result()
         mgm_veri = f_mgm.result() if f_mgm is not None else None
 
@@ -2899,6 +3126,7 @@ def analiz_getir(
     anlik_ikon, anlik_durum = _anlik_durum_sec(kaynaklar)
     anlik_detay = _anlik_detay_hesapla(kaynaklar, saatlik)
     derin_analiz = _derin_analiz_olustur(ust_hava, rakim_m)
+    tarim_hava = _tarim_hava_olustur(aqi_veri, toprak_uv)
     model_matrisi = _model_matrisi_olustur(haftalik_harmanli, coklu_model, ensemble_ozet)
 
     paket = {
@@ -2922,6 +3150,7 @@ def analiz_getir(
         "kaynaklar": kaynaklar,
         "saatlik": saatlik,
         "derin_analiz": derin_analiz,
+        "tarim_hava": tarim_hava,
         "ensemble_ozet": ensemble_ozet,
         "model_matrisi": model_matrisi,
         "karne": dogrulama["karne"],
@@ -3061,6 +3290,45 @@ def widget_verisi_olustur(veri: dict) -> dict:
     ruz = anlik_detay.get("ruzgar_kmh")
     nem = anlik_detay.get("nem")
 
+    uyari_ozet = None
+    aday_uyarilar = [u for u in (veri.get("uyarilar") or []) if int(u.get("yuzde") or 0) >= 60]
+    if aday_uyarilar:
+        en_ust = aday_uyarilar[0]
+        tur = str(en_ust.get("tur") or "don-risk")
+        yuzde = int(en_ust.get("yuzde") or 0)
+        ham_baslik = str(en_ust.get("baslik") or "Hava Uyarısı")
+        ham_kisa = ham_baslik.split("(")[0].strip()
+        tr_kucuk = ham_kisa.replace("İ", "i").replace("I", "ı").lower()
+        kelimeler = []
+        for k in tr_kucuk.split():
+            ilk = k[0]
+            ilk_buyuk = "İ" if ilk == "i" else ("I" if ilk == "ı" else ilk.upper())
+            kelimeler.append(ilk_buyuk + k[1:])
+        kisa_baslik = " ".join(kelimeler)
+        uyari_ozet = {
+            "tur": tur,
+            "baslik": ham_baslik,
+            "kisa_mesaj": f"{kisa_baslik} • %{yuzde}",
+            "mesaj": str(en_ust.get("mesaj") or ""),
+            "yuzde": yuzde,
+            "risk": str(en_ust.get("risk") or ""),
+            "kritik": (yuzde >= 75) or (tur in ("firtina", "don", "kar")),
+        }
+    else:
+        derin = veri.get("derin_analiz") or {}
+        if derin.get("kar_durumu_seviye") == "kar":
+            kar_m = derin.get("anlik_kar_siniri_m")
+            rakim_m = derin.get("rakim_m")
+            uyari_ozet = {
+                "tur": "kar",
+                "baslik": "KAR SEVİYESİ KONUMA İNDİ",
+                "kisa_mesaj": f"Kar Sınırı {kar_m} m • Konum {rakim_m} m" if (kar_m is not None and rakim_m is not None) else "Kar Seviyesi Konuma İndi",
+                "mesaj": "Kar sınırı bulunduğunuz rakım seviyesine ulaştı.",
+                "yuzde": 80,
+                "risk": "Yüksek Risk",
+                "kritik": True,
+            }
+
     return {
         "konum_id": veri.get("konum_id", ""),
         "konum": veri.get("konum", ""),
@@ -3076,6 +3344,7 @@ def widget_verisi_olustur(veri: dict) -> dict:
         "uyum_seviye": guven.get("seviye", ""),
         "gunler": gunler,
         "saatler": saatler,
+        "uyari": uyari_ozet,
     }
 
 

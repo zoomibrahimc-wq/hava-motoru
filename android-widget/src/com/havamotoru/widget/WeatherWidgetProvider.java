@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
+import android.view.View;
 import android.widget.RemoteViews;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -104,26 +105,46 @@ public class WeatherWidgetProvider extends AppWidgetProvider {
         EXEC.execute(() -> fetchAndRender(appCtx, mgr, appWidgetId, yenile));
     }
 
-    private static void fetchAndRender(Context ctx, AppWidgetManager mgr, int id, boolean yenile) {
-        String json = WeatherFetcher.fetchWidgetJson(
+    private static String resolveAppUrl(Context ctx, int id, double[] gpsCoords) {
+        if (WidgetPrefs.isUseGps(ctx, id) && gpsCoords != null) {
+            return WeatherFetcher.buildAppUrlByCoords(gpsCoords[0], gpsCoords[1]);
+        }
+        return WeatherFetcher.buildAppUrl(
                 WidgetPrefs.getKonumId(ctx, id),
                 WidgetPrefs.getKonumAd(ctx, id),
                 WidgetPrefs.getLat(ctx, id),
                 WidgetPrefs.getLon(ctx, id),
-                WidgetPrefs.isOzel(ctx, id),
-                yenile
+                WidgetPrefs.isOzel(ctx, id)
         );
+    }
+
+    private static void fetchAndRender(Context ctx, AppWidgetManager mgr, int id, boolean yenile) {
+        double[] gps = WidgetPrefs.isUseGps(ctx, id) ? LocationHelper.getLastKnownCoords(ctx) : null;
+        String json;
+        if (gps != null) {
+            json = WeatherFetcher.fetchWidgetJsonByCoords(gps[0], gps[1], yenile);
+        } else {
+            json = WeatherFetcher.fetchWidgetJson(
+                    WidgetPrefs.getKonumId(ctx, id),
+                    WidgetPrefs.getKonumAd(ctx, id),
+                    WidgetPrefs.getLat(ctx, id),
+                    WidgetPrefs.getLon(ctx, id),
+                    WidgetPrefs.isOzel(ctx, id),
+                    yenile
+            );
+        }
         if (json != null && !json.isEmpty()) {
             WidgetPrefs.saveCache(ctx, id, json);
-            applyJson(ctx, mgr, id, json, false);
+            applyJson(ctx, mgr, id, json, false, gps, true);
         } else {
             String cached = WidgetPrefs.getCache(ctx, id);
             if (cached != null && !cached.isEmpty()) {
-                applyJson(ctx, mgr, id, cached, false);
+                applyJson(ctx, mgr, id, cached, false, gps, false);
             } else {
-                RemoteViews rv = buildBaseViews(ctx, id);
+                RemoteViews rv = buildBaseViews(ctx, id, gps);
                 rv.setTextViewText(R.id.tv_updated, "Çevrimdışı");
                 rv.setTextViewText(R.id.tv_summary, "Yenilemek için sağ üstteki saate dokunun");
+                rv.setViewVisibility(R.id.tv_alert_strip, View.GONE);
                 mgr.updateAppWidget(id, rv);
             }
         }
@@ -132,16 +153,17 @@ public class WeatherWidgetProvider extends AppWidgetProvider {
     private static void renderCachedOrPlaceholder(Context ctx, AppWidgetManager mgr, int id, boolean loading) {
         String cached = WidgetPrefs.getCache(ctx, id);
         if (cached != null && !cached.isEmpty()) {
-            applyJson(ctx, mgr, id, cached, loading);
+            applyJson(ctx, mgr, id, cached, loading, null, false);
         } else {
-            RemoteViews rv = buildBaseViews(ctx, id);
-            rv.setTextViewText(R.id.tv_city, WidgetPrefs.getKonumAd(ctx, id));
+            RemoteViews rv = buildBaseViews(ctx, id, null);
+            rv.setTextViewText(R.id.tv_city, WidgetPrefs.isUseGps(ctx, id) ? "Konumum (GPS)" : WidgetPrefs.getKonumAd(ctx, id));
             rv.setTextViewText(R.id.tv_updated, loading ? "..." : "--:--");
+            rv.setViewVisibility(R.id.tv_alert_strip, View.GONE);
             mgr.updateAppWidget(id, rv);
         }
     }
 
-    private static RemoteViews buildBaseViews(Context ctx, int id) {
+    private static RemoteViews buildBaseViews(Context ctx, int id, double[] gpsCoords) {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_weather);
 
         int bgRes;
@@ -170,28 +192,23 @@ public class WeatherWidgetProvider extends AppWidgetProvider {
         );
         rv.setOnClickPendingIntent(R.id.btn_refresh, refPi);
 
-        // Hero area -> MainActivity with selected city URL
+        // Hero area & alert strip -> MainActivity with selected city URL
         Intent appIntent = new Intent(ctx, MainActivity.class);
-        appIntent.putExtra("url", WeatherFetcher.buildAppUrl(
-                WidgetPrefs.getKonumId(ctx, id),
-                WidgetPrefs.getKonumAd(ctx, id),
-                WidgetPrefs.getLat(ctx, id),
-                WidgetPrefs.getLon(ctx, id),
-                WidgetPrefs.isOzel(ctx, id)
-        ));
+        appIntent.putExtra("url", resolveAppUrl(ctx, id, gpsCoords));
         appIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent appPi = PendingIntent.getActivity(
                 ctx, id * 10 + 3, appIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         rv.setOnClickPendingIntent(R.id.hero_area, appPi);
+        rv.setOnClickPendingIntent(R.id.tv_alert_strip, appPi);
 
         return rv;
     }
 
-    private static void applyJson(Context ctx, AppWidgetManager mgr, int id, String raw, boolean loading) {
+    private static void applyJson(Context ctx, AppWidgetManager mgr, int id, String raw, boolean loading, double[] gpsCoords, boolean allowNotify) {
         try {
             JSONObject obj = new JSONObject(raw);
-            RemoteViews rv = buildBaseViews(ctx, id);
+            RemoteViews rv = buildBaseViews(ctx, id, gpsCoords);
 
             String konum = obj.optString("konum", WidgetPrefs.getKonumAd(ctx, id));
             String updated = loading ? "..." : obj.optString("guncelleme_saat", "--:--");
@@ -252,7 +269,28 @@ public class WeatherWidgetProvider extends AppWidgetProvider {
                 }
             }
 
+            JSONObject uyari = obj.optJSONObject("uyari");
+            if (uyari != null) {
+                String tur = uyari.optString("tur", "");
+                String kisa = uyari.optString("kisa_mesaj", uyari.optString("baslik", ""));
+                if (!kisa.isEmpty()) {
+                    boolean danger = "firtina".equals(tur) || "don".equals(tur) || "kar".equals(tur);
+                    rv.setInt(R.id.tv_alert_strip, "setBackgroundResource",
+                            danger ? R.drawable.widget_alert_danger : R.drawable.widget_alert_warn);
+                    rv.setTextViewText(R.id.tv_alert_strip, (danger ? "⚠ " : "• ") + kisa);
+                    rv.setViewVisibility(R.id.tv_alert_strip, View.VISIBLE);
+                } else {
+                    rv.setViewVisibility(R.id.tv_alert_strip, View.GONE);
+                }
+            } else {
+                rv.setViewVisibility(R.id.tv_alert_strip, View.GONE);
+            }
+
             mgr.updateAppWidget(id, rv);
+
+            if (allowNotify) {
+                AlertNotifier.maybeNotify(ctx, id, obj, resolveAppUrl(ctx, id, gpsCoords));
+            }
         } catch (Exception ignored) {
             // Keep existing widget contents on parse failure
         }
