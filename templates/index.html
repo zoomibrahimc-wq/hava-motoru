@@ -1,0 +1,1020 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <title>{{ veri.konum }} — Hava Motoru</title>
+</head>
+<body>
+  {% set detay = veri.get('anlik_detay') or {} %}
+  {% set guven = veri.get('guven_ozeti') or {} %}
+  {% set haftalik = veri.get('haftalik') or {} %}
+  {% set onbes = veri.get('onbes_gun') or {} %}
+  {% set derin = veri.get('derin_analiz') or {} %}
+  {% set ens = veri.get('ensemble_ozet') or {} %}
+  {% set matris = veri.get('model_matrisi') or {} %}
+  {% set karne = veri.get('karne') or {} %}
+  {% set rakim = veri.get('rakim_m') if veri.get('rakim_m') is not none else derin.get('rakim_m') %}
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a href="/" class="brand" aria-label="Hava Motoru ana sayfa">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+            <path d="M12 13v2" opacity="0.6"/>
+          </svg>
+          <span class="brand-name">Hava Motoru</span>
+        </a>
+
+        <button type="button" class="city-trigger" id="cityPickerBtn" aria-haspopup="dialog" aria-controls="cityModal" aria-expanded="false">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+          <span class="city-trigger-name">{{ veri.konum }}</span>
+          <svg class="icon-xs muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+      </div>
+
+      <nav class="desk-tabs" role="tablist" aria-label="Görünümler">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="view-genel" data-view="view-genel">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <span>Genel</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="view-modeller" data-view="view-modeller">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/>
+            <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>
+            <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/>
+          </svg>
+          <span>Modeller</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="view-atmosfer" data-view="view-atmosfer">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+          </svg>
+          <span>Atmosfer</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="view-radar" data-view="view-radar">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/>
+            <path d="M4 6h.01"/>
+            <path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/>
+            <path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/>
+            <path d="M12 18h.01"/>
+            <path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/>
+            <circle cx="12" cy="12" r="2"/>
+            <path d="m13.41 10.59 5.66-5.66"/>
+          </svg>
+          <span>Radar</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <a href="{{ yenile_url }}" class="refresh-btn" id="yenileBtn" title="Verileri canlı yenile" aria-label="Verileri canlı yenile">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span class="refresh-label">Yenile</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    {% if durum_mesaji %}
+      <div class="flash-banner flash-ok" role="status">{{ durum_mesaji }}</div>
+    {% endif %}
+    {% if hata_mesaji %}
+      <div class="flash-banner flash-err" role="alert">{{ hata_mesaji }}</div>
+    {% endif %}
+
+    <!-- TAB 1: GENEL -->
+    <section class="view-section active" id="view-genel" role="tabpanel" aria-label="Genel bakış">
+      <div class="hero-panel">
+        <div class="hero-top">
+          <div>
+            <h1 class="hero-city">{{ veri.konum }}</h1>
+            <p class="hero-meta">
+              {% if rakim is not none %}
+                <span class="num">{{ rakim }} m</span>
+                <span class="sep">•</span>
+              {% endif %}
+              <span class="num mono-soft">{{ veri.koordinat }}</span>
+              <span class="sep">•</span>
+              <span>{{ veri.guncelleme }}</span>
+              <span class="sep">•</span>
+              <span class="cache-tag">{{ "Önbellek" if veri.onbellekten else "Canlı" }}</span>
+              {% if (guven.get('aykiri_sayisi') or 0) > 0 %}
+                <span class="sep">•</span>
+                <span>{{ guven.aykiri_sayisi }} aykırı filtrelendi</span>
+              {% endif %}
+            </p>
+          </div>
+
+          {% if (guven.get('kaynak_sayisi') or 0) > 0 %}
+            {% set seviye = guven.get('seviye', 'Orta') %}
+            {% set seviye_cls = 'ok' if seviye == 'Yüksek' else ('warn' if seviye == 'Orta' else 'danger') %}
+            <div class="agreement-meter" aria-label="Kaynak mutabakatı">
+              <div class="agreement-text">
+                <span class="num">{{ guven.kaynak_sayisi }} kaynak</span>
+                {% if guven.get('sapma') is not none %}
+                  <span class="sep">•</span>
+                  <span class="num">±{{ guven.sapma }}°C</span>
+                {% endif %}
+                <span class="sep">•</span>
+                <span class="agreement-level level-{{ seviye_cls }}">{{ seviye }} Uyum</span>
+              </div>
+              <div class="agreement-track" aria-hidden="true">
+                <div class="agreement-fill fill-{{ seviye_cls }}" style="width: {{ 88 if seviye == 'Yüksek' else (58 if seviye == 'Orta' else 30) }}%;"></div>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="hero-main">
+          <div class="hero-temp-cluster">
+            <span class="hero-icon" aria-hidden="true">{{ veri.anlik_ikon or '⛅' }}</span>
+            <span class="hero-temp num">
+              {% if veri.ortalama_sicaklik is not none %}{{ veri.ortalama_sicaklik }}°{% else %}—{% endif %}
+            </span>
+            <div class="hero-cond-stack">
+              <div class="hero-cond">{{ veri.anlik_durum if veri.anlik_durum and veri.anlik_durum != '-' else 'Durum bilgisi yok' }}</div>
+              <div class="hero-subline num">
+                {% if veri.ortalama_hissedilen is not none %}
+                  <span>Hissedilen {{ veri.ortalama_hissedilen }}°</span>
+                {% endif %}
+                {% if veri.gunluk and veri.gunluk.get('min') is not none and veri.gunluk.get('max') is not none %}
+                  <span class="sep">•</span>
+                  <span>{{ veri.gunluk.min }}° / {{ veri.gunluk.max }}°</span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-item">
+            <span class="metric-label">Rüzgar</span>
+            <span class="metric-value num">
+              {% if detay.get('ruzgar_kmh') is not none %}
+                {{ detay.ruzgar_kmh }} <small>km/sa</small>
+              {% elif veri.gunluk and veri.gunluk.get('ruzgar_kmh') is not none %}
+                {{ veri.gunluk.ruzgar_kmh }} <small>km/sa</small>
+              {% else %}
+                —
+              {% endif %}
+            </span>
+            <span class="metric-sub num">
+              {% if detay.get('ruzgar_yon_derece') is not none %}
+                <svg class="wind-arrow" style="transform: rotate({{ ((detay.ruzgar_yon_derece|float) + 180) % 360 }}deg);" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 13V3M4.5 6.5 8 3l3.5 3.5"/>
+                </svg>
+              {% endif %}
+              {% if detay.get('ruzgar_yon_etiket') %}{{ detay.ruzgar_yon_etiket }}{% endif %}
+              {% if detay.get('ruzgar_hamle_kmh') is not none %}
+                {% if detay.get('ruzgar_yon_etiket') %} • {% endif %}Hamle {{ detay.ruzgar_hamle_kmh }} km/sa
+              {% elif not detay.get('ruzgar_yon_etiket') %}
+                Yön bilgisi yok
+              {% endif %}
+            </span>
+          </div>
+
+          <div class="metric-item">
+            <span class="metric-label">Nem &amp; Çiy Noktası</span>
+            <span class="metric-value num">
+              {% if detay.get('nem') is not none %}%{{ detay.nem }}{% else %}—{% endif %}
+            </span>
+            <span class="metric-sub num">
+              {% if detay.get('ciy_noktasi') is not none %}
+                Çiy noktası {{ detay.ciy_noktasi }}°C
+              {% else %}
+                Çiy bilgisi yok
+              {% endif %}
+            </span>
+          </div>
+
+          <div class="metric-item">
+            <span class="metric-label">Basınç</span>
+            <span class="metric-value num">
+              {% if detay.get('basinc_hpa') is not none %}
+                {{ detay.basinc_hpa }} <small>hPa</small>
+              {% else %}
+                —
+              {% endif %}
+            </span>
+            <span class="metric-sub num">
+              {% if detay.get('basinc_egilim') %}
+                {% set deg = detay.get('basinc_degisim_6s') %}
+                {% if detay.basinc_egilim == 'Yükseliyor' %}↑{% elif detay.basinc_egilim == 'Düşüyor' %}↓{% else %}→{% endif %}
+                {{ detay.basinc_egilim }}{% if deg is not none %} ({{ '%+.1f'|format(deg|float) }} / 6s){% endif %}
+              {% else %}
+                Eğilim bilgisi yok
+              {% endif %}
+            </span>
+          </div>
+
+          <div class="metric-item">
+            <span class="metric-label">Yağış</span>
+            <span class="metric-value num">
+              {% if detay.get('yagis_mm') is not none %}
+                {{ detay.yagis_mm }} <small>mm</small>
+              {% elif veri.gunluk and veri.gunluk.get('yagis_mm') is not none %}
+                {{ veri.gunluk.yagis_mm }} <small>mm</small>
+              {% else %}
+                —
+              {% endif %}
+            </span>
+            <span class="metric-sub num">
+              {% if veri.gunluk %}
+                Bugün medyan {{ veri.gunluk.yagis_mm if veri.gunluk.get('yagis_mm') is not none else 0 }} mm • %{{ veri.gunluk.olay_yuzdesi if veri.gunluk.get('olay_yuzdesi') is not none else 0 }}
+              {% else %}
+                Günlük veri yok
+              {% endif %}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {% if veri.uyarilar %}
+      <div class="alerts-stack" aria-label="Hava uyarıları">
+        {% for u in veri.uyarilar %}
+        <div class="alert-row alert-{{ u.tur }}">
+          <div class="alert-body">
+            <span class="alert-icon" aria-hidden="true">{{ u.ikon }}</span>
+            <div>
+              <div class="alert-title">{{ u.baslik }}</div>
+              <div class="alert-msg">{{ u.mesaj }}</div>
+            </div>
+          </div>
+          <div class="alert-meta">
+            {% if u.risk %}<span class="pill-subtle">{{ u.risk }}</span>{% endif %}
+            <span class="pill-prob num">%{{ u.yuzde }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if veri.saatlik %}
+      <section class="panel" aria-labelledby="saatlikBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="saatlikBaslik">24 Saatlik Görünüm</h2>
+            <p class="panel-sub">Saatlik sıcaklık eğrisi ve yağış miktarı</p>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><i class="swatch swatch-temp"></i>Sıcaklık</span>
+            <span class="legend-item"><i class="swatch swatch-rain"></i>Yağış (mm)</span>
+          </div>
+        </div>
+
+        <div class="chart-wrap" id="hourlyChartWrap">
+          <div class="chart-tooltip" id="hourlyTooltip" hidden></div>
+          <svg id="hourlyChart" class="svg-chart" role="img" aria-label="24 saatlik sıcaklık ve yağış grafiği"></svg>
+        </div>
+
+        <div class="hourly-strip" role="list" aria-label="Saatlik detay şeridi">
+          {% for s in veri.saatlik %}
+          <div class="hour-pill" role="listitem">
+            <span class="hp-time num">{{ s.saat }}</span>
+            <span class="hp-icon" aria-hidden="true">{{ s.ikon }}</span>
+            <span class="hp-temp num">{{ s.sicaklik }}°</span>
+            <span class="hp-prob num {% if (s.olay_yuzdesi or 0) >= 35 %}rain-text{% endif %}">%{{ s.olay_yuzdesi }}</span>
+            <span class="hp-rain num">{% if s.yagis_mm and s.yagis_mm > 0 %}{{ s.yagis_mm }} mm{% else %}—{% endif %}</span>
+            <span class="hp-wind num">{% if s.ruzgar_kmh is not none %}{{ s.ruzgar_kmh }} km/s{% else %}—{% endif %}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      {% if haftalik.get('gunler') or onbes.get('gunler') %}
+      <section class="panel" aria-labelledby="gunlukTahminBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="gunlukTahminBaslik">Günlük Tahmin</h2>
+            <p class="panel-sub" id="forecastPeriodSub">
+              {% if haftalik.get('donem') %}{{ haftalik.donem }} • Satıra dokunarak model ve topluluk detayını açın{% else %}{{ onbes.get('donem', '') }}{% endif %}
+            </p>
+          </div>
+
+          <div class="segmented" role="tablist" aria-label="Tahmin süresi">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-forecast="7">7 Gün (Çoklu Model)</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-forecast="15">15 Gün</button>
+          </div>
+        </div>
+
+        <div class="forecast-pane active" id="pane-7gun">
+          {% if haftalik.get('gunler') %}
+          <div class="period-summary num">
+            <span>{{ haftalik.min }}° / {{ haftalik.max }}°</span>
+            <span class="sep">•</span>
+            <span>{{ haftalik.yagisli_gun }} yağışlı gün ({{ haftalik.toplam_yagis }} mm)</span>
+            {% if (haftalik.get('don_gunu') or 0) > 0 %}
+              <span class="sep">•</span>
+              <span>{{ haftalik.don_gunu }} don günü</span>
+            {% endif %}
+            {% if (haftalik.get('toplam_kar') or 0) > 0 %}
+              <span class="sep">•</span>
+              <span>{{ haftalik.toplam_kar }} cm kar</span>
+            {% endif %}
+            {% if haftalik.get('maks_ruzgar') is not none %}
+              <span class="sep">•</span>
+              <span>Maks {{ haftalik.maks_ruzgar }} km/sa</span>
+            {% endif %}
+          </div>
+
+          <div class="forecast-list" id="forecast7List">
+            {% set g_min = haftalik.min if haftalik.min is not none else 0 %}
+            {% set g_max = haftalik.max if haftalik.max is not none else 1 %}
+            {% set g_span = (g_max - g_min) if (g_max - g_min) > 0 else 1 %}
+            {% for g in haftalik.gunler %}
+              {% set lo = g.min if g.min is not none else g_min %}
+              {% set hi = g.max if g.max is not none else g_max %}
+              {% set left_pct = ((lo - g_min) / g_span * 100)|round(1) %}
+              {% set width_pct = (((hi - lo) / g_span * 100)|round(1)) %}
+              {% if width_pct < 4 %}{% set width_pct = 4 %}{% endif %}
+              <div class="fc-item" data-index="{{ loop.index0 }}">
+                <button type="button" class="fc-row" aria-expanded="false" aria-controls="fc-detail-{{ loop.index0 }}">
+                  <span class="fc-day">
+                    <strong>{{ 'Bugün' if loop.index0 == 0 else g.gun_adi }}</strong>
+                    <small class="num">{{ g.kisa_tarih }}</small>
+                  </span>
+                  <span class="fc-cond">
+                    <span class="fc-icon" aria-hidden="true">{{ g.ikon }}</span>
+                    <span class="fc-cond-text">{{ g.durum }}</span>
+                  </span>
+                  <span class="fc-rain num {% if (g.yagis_mm or 0) >= 0.5 or (g.olay_yuzdesi or 0) >= 35 %}rain-text{% endif %}">
+                    <span>%{{ g.olay_yuzdesi if g.olay_yuzdesi is not none else 0 }}</span>
+                    <small>{{ g.yagis_mm if g.yagis_mm is not none else 0 }} mm</small>
+                  </span>
+                  <span class="fc-range">
+                    <span class="fc-t-min num">{{ g.min }}°</span>
+                    <span class="range-track" aria-hidden="true">
+                      <span class="range-fill" style="left: {{ left_pct }}%; width: {{ width_pct }}%;"></span>
+                    </span>
+                    <span class="fc-t-max num">{{ g.max }}°</span>
+                  </span>
+                  <span class="fc-spread-col">
+                    {% if g.get('model_sapma') is not none %}
+                      <span class="spread-chip num">±{{ g.model_sapma }}°</span>
+                    {% else %}
+                      <span class="spread-chip muted">—</span>
+                    {% endif %}
+                    <svg class="fc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6"/>
+                    </svg>
+                  </span>
+                </button>
+
+                <div class="fc-detail" id="fc-detail-{{ loop.index0 }}" hidden>
+                  <div class="detail-grid">
+                    <div class="detail-block">
+                      <span class="detail-label">Model Sıcaklık Aralığı</span>
+                      {% if g.get('min_aralik') and g.get('max_aralik') %}
+                        <span class="detail-value num">En düşük {{ g.min_aralik[0] }}°–{{ g.min_aralik[1] }}° • En yüksek {{ g.max_aralik[0] }}°–{{ g.max_aralik[1] }}°</span>
+                      {% else %}
+                        <span class="detail-value num">{{ g.min }}° / {{ g.max }}°</span>
+                      {% endif %}
+                      <span class="detail-sub num">
+                        Hissedilen {{ g.hissedilen_min if g.hissedilen_min is not none else '—' }}° / {{ g.hissedilen_max if g.hissedilen_max is not none else '—' }}° • Rüzgar {{ g.ruzgar_kmh if g.ruzgar_kmh is not none else '—' }} km/sa
+                        {% if g.get('model_sayisi') %} • {{ g.model_sayisi }} model{% endif %}
+                        {% if (g.get('kar_cm') or 0) > 0 %} • Kar {{ g.kar_cm }} cm{% endif %}
+                      </span>
+                    </div>
+
+                    <div class="detail-block">
+                      <span class="detail-label">Yağış Mutabakatı</span>
+                      <span class="detail-value num">
+                        Medyan {{ g.yagis_mm if g.get('yagis_mm') is not none else 0 }} mm
+                        {% if g.get('yagis_maks_mm') is not none %} • Maks {{ g.yagis_maks_mm }} mm{% endif %}
+                      </span>
+                      {% if g.get('yagis_toplam_model') %}
+                        <div class="agree-bar-row">
+                          <span class="detail-sub num">{{ g.yagis_veren_model or 0 }}/{{ g.yagis_toplam_model }} model ≥ 0.5 mm (%{{ g.yagis_mutabakat_yuzde or 0 }})</span>
+                          <div class="mini-track" aria-hidden="true">
+                            <div class="mini-fill rain" style="width: {{ g.yagis_mutabakat_yuzde or 0 }}%;"></div>
+                          </div>
+                        </div>
+                      {% else %}
+                        <span class="detail-sub">Tekil özet verisi</span>
+                      {% endif %}
+                    </div>
+
+                    {% if g.get('ens_uye_sayisi') %}
+                    <div class="detail-block">
+                      <span class="detail-label">Topluluk ({% if ens.get('toplam_senaryo') %}{{ ens.toplam_senaryo }}{% else %}{{ g.ens_uye_sayisi }}{% endif %} senaryo)</span>
+                      <span class="detail-value num">
+                        P10–P90: Min {{ g.ens_min_p10 if g.get('ens_min_p10') is not none else '—' }}°–{{ g.ens_min_p90 if g.get('ens_min_p90') is not none else '—' }}° • Maks {{ g.ens_max_p10 if g.get('ens_max_p10') is not none else '—' }}°–{{ g.ens_max_p90 if g.get('ens_max_p90') is not none else '—' }}°
+                      </span>
+                      <div class="ens-pills num">
+                        <span class="mini-pill rain-pill">Yağış %{{ g.ens_yagis_yuzde if g.get('ens_yagis_yuzde') is not none else 0 }}</span>
+                        <span class="mini-pill">Don %{{ g.ens_don_yuzde if g.get('ens_don_yuzde') is not none else 0 }}</span>
+                        <span class="mini-pill snow-pill">Kar %{{ g.ens_kar_yuzde if g.get('ens_kar_yuzde') is not none else 0 }}</span>
+                      </div>
+                    </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          {% else %}
+            <p class="empty-note">7 günlük tahmin verisi şu an kullanılamıyor.</p>
+          {% endif %}
+        </div>
+
+        <div class="forecast-pane" id="pane-15gun">
+          {% if onbes.get('gunler') %}
+          <div class="period-summary num">
+            <span>{{ onbes.min }}° / {{ onbes.max }}°</span>
+            <span class="sep">•</span>
+            <span>{{ onbes.yagisli_gun }} yağışlı gün ({{ onbes.toplam_yagis }} mm)</span>
+            {% if (onbes.get('don_gunu') or 0) > 0 %}
+              <span class="sep">•</span>
+              <span>{{ onbes.don_gunu }} don günü</span>
+            {% endif %}
+            {% if (onbes.get('toplam_kar') or 0) > 0 %}
+              <span class="sep">•</span>
+              <span>{{ onbes.toplam_kar }} cm kar</span>
+            {% endif %}
+            {% if onbes.get('maks_ruzgar') is not none %}
+              <span class="sep">•</span>
+              <span>Maks {{ onbes.maks_ruzgar }} km/sa</span>
+            {% endif %}
+          </div>
+
+          <div class="forecast-list">
+            {% set g15_min = onbes.min if onbes.min is not none else 0 %}
+            {% set g15_max = onbes.max if onbes.max is not none else 1 %}
+            {% set g15_span = (g15_max - g15_min) if (g15_max - g15_min) > 0 else 1 %}
+            {% for g in onbes.gunler %}
+              {% set lo = g.min if g.min is not none else g15_min %}
+              {% set hi = g.max if g.max is not none else g15_max %}
+              {% set left_pct = ((lo - g15_min) / g15_span * 100)|round(1) %}
+              {% set width_pct = (((hi - lo) / g15_span * 100)|round(1)) %}
+              {% if width_pct < 4 %}{% set width_pct = 4 %}{% endif %}
+              <div class="fc-item static-item">
+                <div class="fc-row static-row">
+                  <span class="fc-day">
+                    <strong>{{ 'Bugün' if loop.index0 == 0 else g.gun_adi }}</strong>
+                    <small class="num">{{ g.kisa_tarih }}</small>
+                  </span>
+                  <span class="fc-cond">
+                    <span class="fc-icon" aria-hidden="true">{{ g.ikon }}</span>
+                    <span class="fc-cond-text">{{ g.durum }}</span>
+                  </span>
+                  <span class="fc-rain num {% if (g.yagis_mm or 0) >= 0.5 or (g.olay_yuzdesi or 0) >= 35 %}rain-text{% endif %}">
+                    <span>%{{ g.olay_yuzdesi if g.olay_yuzdesi is not none else 0 }}</span>
+                    <small>{{ g.yagis_mm if g.yagis_mm is not none else 0 }} mm</small>
+                  </span>
+                  <span class="fc-range">
+                    <span class="fc-t-min num">{{ g.min }}°</span>
+                    <span class="range-track" aria-hidden="true">
+                      <span class="range-fill" style="left: {{ left_pct }}%; width: {{ width_pct }}%;"></span>
+                    </span>
+                    <span class="fc-t-max num">{{ g.max }}°</span>
+                  </span>
+                  <span class="fc-spread-col">
+                    <span class="spread-chip num">{{ g.ruzgar_kmh if g.ruzgar_kmh is not none else '—' }} km/s</span>
+                  </span>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          {% else %}
+            <p class="empty-note">15 günlük tahmin verisi şu an kullanılamıyor.</p>
+          {% endif %}
+        </div>
+      </section>
+      {% endif %}
+    </section>
+
+    <!-- TAB 2: MODELLER -->
+    <section class="view-section" id="view-modeller" role="tabpanel" aria-label="Modeller ve doğrulama">
+      <section class="panel" aria-labelledby="kaynakBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="kaynakBaslik">Anlık Kaynak Karşılaştırması</h2>
+            <p class="panel-sub">
+              {% if (guven.get('kaynak_sayisi') or 0) > 0 %}
+                {{ guven.kaynak_sayisi }} aktif kaynak
+                {% if guven.get('min') is not none and guven.get('max') is not none %}
+                  • Aralık: {{ guven.min }}°C – {{ guven.max }}°C
+                {% endif %}
+                {% if (guven.get('aykiri_sayisi') or 0) > 0 %}
+                  • {{ guven.aykiri_sayisi }} aykırı değer ortalamadan hariç tutuldu
+                {% endif %}
+              {% else %}
+                Bağımsız meteorolojik kaynakların anlık ölçümleri
+              {% endif %}
+            </p>
+          </div>
+        </div>
+
+        {% if veri.kaynaklar %}
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Kaynak</th>
+                <th>Durum</th>
+                <th class="ta-r">Sıcaklık</th>
+                <th class="ta-r">Hissedilen</th>
+                <th class="ta-r">Nem</th>
+                <th class="ta-r">Çiy</th>
+                <th class="ta-r">Basınç</th>
+                <th class="ta-r">Rüzgar</th>
+                <th class="ta-r">Yağış</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for k in veri.kaynaklar %}
+              <tr class="{% if k.aykiri %}is-outlier{% endif %}">
+                <td class="cell-primary">
+                  <span>{{ k.kaynak }}</span>
+                  {% if k.aykiri %}
+                    <span class="badge-outlier" title="Medyandan yüksek sapma nedeniyle ortalamadan çıkarıldı">Aykırı</span>
+                  {% endif %}
+                </td>
+                <td class="cell-nowrap"><span aria-hidden="true">{{ k.ikon }}</span> {{ k.durum }}</td>
+                <td class="ta-r num cell-strong">{{ k.sicaklik }}°C</td>
+                <td class="ta-r num">{{ k.hissedilen ~ '°C' if k.hissedilen is not none else '—' }}</td>
+                <td class="ta-r num">{{ '%' ~ k.nem if k.nem is not none else '—' }}</td>
+                <td class="ta-r num">{{ k.ciy_noktasi ~ '°C' if k.get('ciy_noktasi') is not none else '—' }}</td>
+                <td class="ta-r num">{{ k.basinc_hpa ~ ' hPa' if k.get('basinc_hpa') is not none else '—' }}</td>
+                <td class="ta-r num">
+                  {% if k.ruzgar_kmh is not none %}
+                    {{ k.ruzgar_kmh }} km/s{% if k.get('ruzgar_hamle_kmh') is not none %}<small class="cell-sub"> ({{ k.ruzgar_hamle_kmh }})</small>{% endif %}
+                  {% else %}—{% endif %}
+                </td>
+                <td class="ta-r num {% if (k.yagis_mm or 0) >= 0.5 %}rain-text{% endif %}">{{ k.yagis_mm ~ ' mm' if k.yagis_mm is not none else '—' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+          <p class="empty-note">Anlık kaynak verisi şu an kullanılamıyor.</p>
+        {% endif %}
+      </section>
+
+      {% if matris.get('gunler') and matris.get('satirlar') %}
+      <section class="panel" aria-labelledby="matrisBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="matrisBaslik">7 Günlük Model Karşılaştırma Matrisi</h2>
+            <p class="panel-sub">Her modelin günlük en düşük / en yüksek sıcaklık ve yağış beklentisi (mavi ton ≥ 0.5 mm)</p>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th class="sticky-col">Model</th>
+                {% for g in matris.gunler %}
+                  <th>
+                    <span class="mx-day">{{ 'Bugün' if loop.index0 == 0 else g.gun_adi }}</span>
+                    <small class="mx-date num">{{ g.kisa_tarih }}</small>
+                  </th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for satir in matris.satirlar %}
+              <tr class="{% if satir.get('tur') == 'Topluluk' or satir.get('kod') == 'ensemble_ort' %}matrix-summary-row{% endif %}">
+                <th class="sticky-col" scope="row">
+                  <div class="mx-model-name">{{ satir.etiket or satir.kisa }}</div>
+                  <div class="mx-badges">
+                    {% if satir.get('cozunurluk') %}<span class="meta-chip">{{ satir.cozunurluk }}</span>{% endif %}
+                    {% if satir.get('tur') %}<span class="meta-chip {% if satir.tur == 'AI' %}chip-accent{% endif %}">{{ satir.tur }}</span>{% endif %}
+                  </div>
+                </th>
+                {% for h in satir.hucreler %}
+                  {% if h %}
+                    {% set has_rain = (h.get('yagis_mm') is not none and h.yagis_mm >= 0.5) %}
+                    <td class="mx-cell {% if has_rain %}has-rain{% endif %}" title="{{ h.get('durum', '') }}">
+                      <div class="mx-top">
+                        <span class="mx-icon" aria-hidden="true">{{ h.get('ikon', '') }}</span>
+                        <span class="mx-temps num">
+                          {% if h.get('min') is not none %}{{ h.min }}°{% else %}—{% endif %} / {% if h.get('max') is not none %}{{ h.max }}°{% else %}—{% endif %}
+                        </span>
+                      </div>
+                      <div class="mx-rain num {% if has_rain %}rain-text{% endif %}">
+                        {% if h.get('yagis_mm') is not none %}{{ h.yagis_mm }} mm{% else %}—{% endif %}
+                        {% if h.get('kar_cm') is not none and h.kar_cm > 0 %}
+                          <span class="mx-snow">· {{ h.kar_cm }}cm</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                  {% else %}
+                    <td class="mx-cell mx-empty">—</td>
+                  {% endif %}
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="panel" aria-labelledby="ensBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="ensBaslik">Topluluk (Ensemble) Belirsizlik</h2>
+            <p class="panel-sub">
+              {% if ens.get('aktif') %}
+                Yüzlerce olasılık senaryosundan P10–P90 sıcaklık bandı, yağış, don ve kar ihtimalleri
+              {% else %}
+                Topluluk belirsizlik verisi şu an kullanılamıyor
+              {% endif %}
+            </p>
+          </div>
+          {% if ens.get('aktif') and ens.get('toplam_senaryo') %}
+            <span class="pill-count num">{{ ens.toplam_senaryo }} senaryo</span>
+          {% endif %}
+        </div>
+
+        {% if ens.get('aktif') and ens.get('gunler') %}
+          {% if ens.get('aileler') %}
+          <div class="family-chips">
+            {% for a in ens.aileler %}
+              <span class="family-chip num">{{ a.ad }} <strong>{{ a.uye }}</strong></span>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="ens-legend">
+            <span class="legend-item"><i class="swatch swatch-ens-min"></i>Min P10–P90</span>
+            <span class="legend-item"><i class="swatch swatch-ens-max"></i>Maks P10–P90</span>
+          </div>
+
+          <div class="ens-list" id="ensembleList">
+            {# Computed dynamically from #veriJson in static/app.js for exact proportional bands, with SSR fallback below #}
+            {% for g in ens.gunler %}
+            <div class="ens-row">
+              <div class="ens-day">
+                <strong>{{ 'Bugün' if loop.index0 == 0 else g.gun_adi }}</strong>
+                <small class="num">{{ g.kisa_tarih }}</small>
+              </div>
+              <div class="ens-band-wrap" data-ens-index="{{ loop.index0 }}">
+                <div class="ens-band-track" aria-hidden="true"></div>
+                <div class="ens-band-labels num">
+                  <span>Min {{ g.min_p10 if g.get('min_p10') is not none else '—' }}°–{{ g.min_p90 if g.get('min_p90') is not none else '—' }}° (ort {{ g.min_ort if g.get('min_ort') is not none else '—' }}°)</span>
+                  <span>Maks {{ g.max_p10 if g.get('max_p10') is not none else '—' }}°–{{ g.max_p90 if g.get('max_p90') is not none else '—' }}° (ort {{ g.max_ort if g.get('max_ort') is not none else '—' }}°)</span>
+                </div>
+              </div>
+              <div class="ens-stats num">
+                <span class="ens-stat rain-text">Yağış %{{ g.yagis_yuzde if g.get('yagis_yuzde') is not none else 0 }} <small>({{ g.yagis_medyan if g.get('yagis_medyan') is not none else 0 }}/{{ g.yagis_p90 if g.get('yagis_p90') is not none else 0 }} mm)</small></span>
+                <span class="ens-stat">Don %{{ g.don_yuzde if g.get('don_yuzde') is not none else 0 }}</span>
+                <span class="ens-stat snow-text">Kar %{{ g.kar_yuzde if g.get('kar_yuzde') is not none else 0 }}</span>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="empty-note">Topluluk (ensemble) senaryoları yüklenemedi. Birkaç dakika sonra tekrar yenileyebilirsiniz.</p>
+        {% endif %}
+      </section>
+
+      <section class="panel" aria-labelledby="karneBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="karneBaslik">Model Karnesi (Doğrulama &amp; Bias Düzeltmesi)</h2>
+            <p class="panel-sub">
+              Kayıtlı gün: <strong class="num">{{ karne.get('toplam_gerceklesen', 0) }}</strong>
+              •
+              {% if karne.get('bias_aktif') %}
+                <span class="text-ok">Bias düzeltmesi aktif</span>
+              {% else %}
+                3+ gün veri birikince otomatik devreye girer
+              {% endif %}
+            </p>
+          </div>
+        </div>
+
+        {% if karne.get('vadeler') %}
+        <div class="karne-grid">
+          {% for v in karne.vadeler %}
+          <div class="karne-col">
+            <h3 class="karne-vade-title">{{ v.ad }}</h3>
+            <div class="table-scroll">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th class="ta-r">Gün</th>
+                    <th class="ta-r">Hata (MAE)</th>
+                    <th class="ta-r">Sapma (Bias)</th>
+                    <th class="ta-r">Düzeltme</th>
+                    <th class="ta-r">Pay</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for m in v.modeller %}
+                  <tr>
+                    <td class="cell-primary">
+                      <span>{{ m.model }}</span>
+                    </td>
+                    <td class="ta-r num">{{ m.adet }}</td>
+                    <td class="ta-r num">{{ m.mae ~ '°C' if m.mae is not none else '—' }}</td>
+                    <td class="ta-r num">
+                      {% if m.get('bias') is not none %}{{ '%+.2f'|format(m.bias|float) }}°{% else %}—{% endif %}
+                    </td>
+                    <td class="ta-r num">
+                      {% if m.get('bias_duzeltme') is not none and m.bias_duzeltme != 0 %}
+                        <span class="bias-chip">{{ '%+.2f'|format(m.bias_duzeltme|float) }}°</span>
+                      {% else %}
+                        —
+                      {% endif %}
+                    </td>
+                    <td class="ta-r num">
+                      <span class="{% if m.aktif_dinamik %}text-ok{% else %}muted-text{% endif %} pay-val">%{{ m.pay_yuzde }}</span>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+          <p class="empty-note">Henüz doğrulama verisi bulunmuyor.</p>
+        {% endif %}
+      </section>
+    </section>
+
+    <!-- TAB 3: ATMOSFER -->
+    <section class="view-section" id="view-atmosfer" role="tabpanel" aria-label="Atmosfer ve üst seviye analizi">
+      {% if derin and derin.get('kar_siniri_48s') %}
+      <section class="panel" aria-labelledby="karSiniriBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="karSiniriBaslik">48 Saatlik Kar Sınırı</h2>
+            <p class="panel-sub">Kaydırıcıyı hareket ettirerek kar sınırının ve 0°C seviyesinin saatlik değişimini inceleyin</p>
+          </div>
+          {% set k_sev = derin.get('kar_durumu_seviye', 'bilinmiyor') %}
+          <span class="status-badge status-{{ k_sev }}" id="snowStatusBadge">{{ derin.get('kar_durumu_etiket', 'Bilinmiyor') }}</span>
+        </div>
+
+        <div class="snow-layout">
+          <div class="gauge-wrap" aria-label="Dikey irtifa kar sınırı göstergesi">
+            <div class="altitude-gauge" id="altitudeGauge">
+              <div class="gauge-zone zone-freeze" id="gaugeFreezeZone"></div>
+              <div class="gauge-zone zone-mix" id="gaugeMixZone"></div>
+              <div class="gauge-zone zone-rain" id="gaugeRainZone"></div>
+              <div class="gauge-ticks" id="gaugeTicks"></div>
+
+              <div class="gauge-marker marker-freeze" id="markerFreeze">
+                <span class="marker-label num" id="markerFreezeLabel">0°C: —</span>
+              </div>
+              <div class="gauge-marker marker-snow" id="markerSnow">
+                <span class="marker-label num" id="markerSnowLabel">Kar: —</span>
+              </div>
+              <div class="gauge-marker marker-loc" id="markerLoc">
+                <span class="marker-label num" id="markerLocLabel">Konum: {{ rakim if rakim is not none else '—' }} m</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="snow-info">
+            <div class="snow-step-head">
+              <div>
+                <div class="snow-step-time" id="snowStepTime">Şimdi</div>
+                <div class="snow-step-desc" id="snowStepDurum">{{ derin.get('kar_durumu_etiket', '—') }}</div>
+              </div>
+              {% if derin.get('min_kar_siniri_48s_m') is not none %}
+              <div class="min-callout">
+                <span class="callout-label">48s En Düşük Kar Sınırı</span>
+                <span class="callout-value num">{{ derin.min_kar_siniri_48s_m }} m</span>
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="snow-readouts">
+              <div class="readout-item">
+                <span class="readout-label">Kar Sınırı</span>
+                <span class="readout-value num" id="readSnowLine">{% if derin.get('anlik_kar_siniri_m') is not none %}{{ derin.anlik_kar_siniri_m }} m{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">0°C Seviyesi</span>
+                <span class="readout-value num" id="readFreezeLevel">{% if derin.get('anlik_donma_m') is not none %}{{ derin.anlik_donma_m }} m{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">Konum Rakımı</span>
+                <span class="readout-value num">{% if rakim is not none %}{{ rakim }} m{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">850 hPa (~1500 m)</span>
+                <span class="readout-value num" id="readT850">{% if derin.get('anlik_850hpa_c') is not none %}{{ derin.anlik_850hpa_c }}°C{% else %}—{% endif %}</span>
+              </div>
+              <div class="readout-item">
+                <span class="readout-label">500 hPa Yükseklik</span>
+                <span class="readout-value num" id="readZ500">{% if derin.get('anlik_500hpa_dam') is not none %}{{ derin.anlik_500hpa_dam }} dam{% else %}—{% endif %}</span>
+              </div>
+            </div>
+
+            <div class="slider-control">
+              <div class="slider-head">
+                <label for="snowSlider" class="slider-label">Zaman Adımı (3 saatlik aralıklarla)</label>
+                <span class="slider-offset num" id="snowOffsetLabel">Şimdi</span>
+              </div>
+              <input
+                type="range"
+                id="snowSlider"
+                class="range-slider"
+                min="0"
+                max="{{ (derin.kar_siniri_48s|length) - 1 }}"
+                step="1"
+                value="0"
+              >
+              <div class="slider-ticks num" id="snowSliderTicks">
+                <span>Şimdi</span>
+                <span>+12s</span>
+                <span>+24s</span>
+                <span>+36s</span>
+                <span>+45s</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="ustSeviyeBaslik">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="ustSeviyeBaslik">850 hPa &amp; 500 hPa Hava Kütlesi</h2>
+            <p class="panel-sub">{{ derin.get('hava_kutlesi_not') or 'Üst seviye sıcaklık eğilimi ve soğuk hava girişi takibi' }}</p>
+          </div>
+          {% if derin.get('hava_kutlesi_etiket') %}
+            <span class="pill-subtle">{{ derin.hava_kutlesi_etiket }}</span>
+          {% endif %}
+        </div>
+
+        <div class="upper-stats">
+          <div class="readout-item">
+            <span class="readout-label">Anlık 850 hPa</span>
+            <span class="readout-value num">{% if derin.get('anlik_850hpa_c') is not none %}{{ derin.anlik_850hpa_c }}°C{% else %}—{% endif %}</span>
+          </div>
+          <div class="readout-item">
+            <span class="readout-label">Anlık 500 hPa</span>
+            <span class="readout-value num">{% if derin.get('anlik_500hpa_dam') is not none %}{{ derin.anlik_500hpa_dam }} dam{% else %}—{% endif %}</span>
+          </div>
+          <div class="readout-item">
+            <span class="readout-label">500 hPa Sıcaklık</span>
+            <span class="readout-value num">{% if derin.get('anlik_500hpa_c') is not none %}{{ derin.anlik_500hpa_c }}°C{% else %}—{% endif %}</span>
+          </div>
+        </div>
+
+        <div class="chart-wrap" id="upperChartWrap">
+          <div class="chart-tooltip" id="upperTooltip" hidden></div>
+          <svg id="chart850" class="svg-chart" role="img" aria-label="48 saatlik 850 hPa sıcaklık eğilimi grafiği"></svg>
+        </div>
+      </section>
+      {% else %}
+      <section class="panel">
+        <h2 class="panel-title">Atmosfer &amp; Kar Sınırı</h2>
+        <p class="empty-note">Üst seviye atmosfer (850/500 hPa ve kar sınırı) verisi şu an kullanılamıyor. Biraz sonra yeniden deneyin.</p>
+      </section>
+      {% endif %}
+    </section>
+
+    <!-- TAB 4: RADAR -->
+    <section class="view-section" id="view-radar" role="tabpanel" aria-label="Canlı radar ve uydu">
+      <section class="panel radar-panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Canlı Radar &amp; Uydu</h2>
+            <p class="panel-sub">Katman seçerek yağış, rüzgar, sıcaklık ve kar örtüsünü canlı izleyin</p>
+          </div>
+          <div class="layer-pills" role="group" aria-label="Radar katmanları">
+            <button type="button" class="layer-pill active" data-overlay="radar" data-product="radar">Yağış Radarı</button>
+            <button type="button" class="layer-pill" data-overlay="satellite" data-product="satellite">Uydu</button>
+            <button type="button" class="layer-pill" data-overlay="wind" data-product="ecmwf">Rüzgar</button>
+            <button type="button" class="layer-pill" data-overlay="temp" data-product="ecmwf">Sıcaklık</button>
+            <button type="button" class="layer-pill" data-overlay="rainAccu" data-product="ecmwf">Yağış Birikimi</button>
+            <button type="button" class="layer-pill" data-overlay="snowAccu" data-product="ecmwf">Yeni Kar</button>
+            <button type="button" class="layer-pill" data-overlay="snowcover" data-product="ecmwf">Kar Derinliği</button>
+          </div>
+        </div>
+
+        {% if lat and lon %}
+        <div class="radar-frame-wrap">
+          <div class="radar-placeholder" id="radarPlaceholder">Harita yükleniyor…</div>
+          <iframe
+            id="radarFrame"
+            class="radar-frame"
+            title="Canlı meteoroloji radarı"
+            data-src="https://embed.windy.com/embed2.html?lat={{ lat }}&lon={{ lon }}&detailLat={{ lat }}&detailLon={{ lon }}&zoom=8&level=surface&overlay=radar&product=radar&menu=&message=true&marker=true&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
+            frameborder="0"
+            allowfullscreen>
+          </iframe>
+        </div>
+        {% else %}
+          <p class="empty-note">Radar haritası için geçerli koordinat bulunamadı.</p>
+        {% endif %}
+      </section>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" role="tablist" aria-label="Alt gezinme">
+    <button type="button" class="bnav-btn active" role="tab" aria-selected="true" data-view="view-genel">
+      <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+      </svg>
+      <span>Genel</span>
+    </button>
+    <button type="button" class="bnav-btn" role="tab" aria-selected="false" data-view="view-modeller">
+      <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/>
+        <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>
+        <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/>
+      </svg>
+      <span>Modeller</span>
+    </button>
+    <button type="button" class="bnav-btn" role="tab" aria-selected="false" data-view="view-atmosfer">
+      <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+      </svg>
+      <span>Atmosfer</span>
+    </button>
+    <button type="button" class="bnav-btn" role="tab" aria-selected="false" data-view="view-radar">
+      <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/>
+        <path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/>
+        <path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/>
+        <circle cx="12" cy="12" r="2"/>
+        <path d="m13.41 10.59 5.66-5.66"/>
+      </svg>
+      <span>Radar</span>
+    </button>
+  </nav>
+
+  <!-- City Selector Modal / Bottom Sheet -->
+  <div class="modal-backdrop" id="cityModal" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="cityModalTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="cityModalTitle">Konumlar</h2>
+        <button type="button" class="icon-close-btn" id="cityModalClose" aria-label="Kapat">
+          <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <form method="post" action="{{ url_for('sehir_ekle') }}" class="search-form" id="sehirForm">
+        <input type="hidden" name="aktif_konum" value="{{ veri.konum_id }}">
+        <div class="search-input-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input type="text" name="sehir_adi" id="sehirInput" autocomplete="off" placeholder="Şehir veya ilçe ara…">
+        </div>
+        <button type="submit" class="btn-primary">Ekle</button>
+      </form>
+
+      <div class="suggest-list" id="onizlemeKutu" role="listbox" aria-label="Arama önerileri" hidden></div>
+
+      <div class="saved-section">
+        <div class="saved-heading">Kayıtlı Konumlar</div>
+        <div class="saved-list" id="kayitliKonumListesi"></div>
+      </div>
+
+      <div class="modal-foot" id="modalFoot" hidden>
+        <button type="button" class="btn-ghost" id="varsayilanBtn">Varsayılan Konumları Yükle</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" id="veriJson">{{ veri | tojson }}</script>
+  <script type="application/json" id="konumlarJson">{{ konumlar | tojson }}</script>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

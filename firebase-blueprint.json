@@ -2,7 +2,7 @@
   "entities": {
     "TahminKaydi": {
       "title": "Tahmin Kaydı",
-      "description": "Bir konum için belirli bir tarihte üretilen günlük çoklu model (ECMWF, ICON, GFS) sıcaklık tahmini. Yalnızca sunucu tarafı tarafından yazılıp okunur.",
+      "description": "Bir konum için belirli bir tarihte üretilen günlük çoklu model (7 bağımsız Open-Meteo modeli) sıcaklık tahmini. Yalnızca sunucu tarafı tarafından yazılıp okunur.",
       "type": "object",
       "properties": {
         "konum_id": {
@@ -27,8 +27,17 @@
         },
         "model": {
           "type": "string",
-          "description": "Tahmin modeli kimliği",
-          "enum": ["ecmwf_ifs025", "icon_seamless", "gfs_seamless"]
+          "description": "Tahmin modeli kimliği (ecmwf_ifs025 eski kayıt uyumluluğu içindir)",
+          "enum": [
+            "ecmwf_ifs",
+            "ecmwf_aifs025_single",
+            "icon_seamless",
+            "ukmo_seamless",
+            "meteofrance_arpege_europe",
+            "gem_global",
+            "gfs_seamless",
+            "ecmwf_ifs025"
+          ]
         },
         "min_sic": {
           "type": ["number", "null"],

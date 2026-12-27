@@ -108,27 +108,128 @@ VARSAYILAN_KONUMLAR: dict[str, dict] = {
     },
 }
 
+MODEL_META: dict[str, dict[str, str]] = {
+    "ecmwf_ifs": {
+        "etiket": "ECMWF 9km",
+        "kisa": "ECMWF",
+        "tur": "Fiziksel",
+        "cozunurluk": "9 km",
+        "aile": "ECMWF",
+    },
+    "ecmwf_aifs025_single": {
+        "etiket": "ECMWF AIFS",
+        "kisa": "AIFS",
+        "tur": "AI",
+        "cozunurluk": "25 km",
+        "aile": "ECMWF AI",
+    },
+    "icon_seamless": {
+        "etiket": "ICON-EU",
+        "kisa": "ICON",
+        "tur": "Bölgesel",
+        "cozunurluk": "6.5 km",
+        "aile": "DWD",
+    },
+    "ukmo_seamless": {
+        "etiket": "UKMO 10km",
+        "kisa": "UKMO",
+        "tur": "Fiziksel",
+        "cozunurluk": "10 km",
+        "aile": "Met Office",
+    },
+    "meteofrance_arpege_europe": {
+        "etiket": "ARPEGE EU",
+        "kisa": "ARPEGE",
+        "tur": "Bölgesel",
+        "cozunurluk": "11 km",
+        "aile": "Météo-France",
+    },
+    "gem_global": {
+        "etiket": "GEM 15km",
+        "kisa": "GEM",
+        "tur": "Fiziksel",
+        "cozunurluk": "15 km",
+        "aile": "ECCC",
+    },
+    "gfs_seamless": {
+        "etiket": "GFS",
+        "kisa": "GFS",
+        "tur": "Fiziksel",
+        "cozunurluk": "25 km",
+        "aile": "NOAA",
+    },
+}
+
+MODEL_LISTESI = list(MODEL_META.keys())
+MODEL_ETIKETLERI = {k: v["etiket"] for k, v in MODEL_META.items()}
+LEGACY_MODEL_HARITASI = {"ecmwf_ifs025": "ecmwf_ifs"}
+
 KAYNAK_AGIRLIKLARI: dict[str, float] = {
-    "MGM": 1.6,
-    "ECMWF": 1.5,
-    "ICON": 1.4,
-    "MET Norway": 1.2,
+    "MGM": 1.8,
+    "ECMWF 9km": 1.5,
+    "ICON-EU": 1.45,
+    "UKMO 10km": 1.25,
+    "ARPEGE EU": 1.25,
+    "ECMWF AIFS": 1.2,
+    "MET Norway": 1.15,
+    "GEM 15km": 1.05,
     "GFS": 1.0,
 }
 
 VARSAYILAN_VADE_AGIRLIKLARI: dict[str, dict[str, float]] = {
-    "kisa": {"icon_seamless": 1.5, "ecmwf_ifs025": 1.3, "gfs_seamless": 1.0},
-    "orta": {"ecmwf_ifs025": 1.5, "icon_seamless": 1.2, "gfs_seamless": 1.0},
-    "uzun": {"ecmwf_ifs025": 1.6, "gfs_seamless": 1.1, "icon_seamless": 1.0},
+    "kisa": {
+        "icon_seamless": 1.6,
+        "ecmwf_ifs": 1.5,
+        "meteofrance_arpege_europe": 1.35,
+        "ukmo_seamless": 1.3,
+        "ecmwf_aifs025_single": 1.2,
+        "gem_global": 1.0,
+        "gfs_seamless": 1.0,
+    },
+    "orta": {
+        "ecmwf_ifs": 1.6,
+        "ecmwf_aifs025_single": 1.5,
+        "icon_seamless": 1.3,
+        "ukmo_seamless": 1.25,
+        "meteofrance_arpege_europe": 1.1,
+        "gem_global": 1.05,
+        "gfs_seamless": 1.0,
+    },
+    "uzun": {
+        "ecmwf_aifs025_single": 1.65,
+        "ecmwf_ifs": 1.6,
+        "ukmo_seamless": 1.2,
+        "gem_global": 1.15,
+        "gfs_seamless": 1.1,
+        "icon_seamless": 1.05,
+        "meteofrance_arpege_europe": 1.0,
+    },
 }
 
-MODEL_LISTESI = ["ecmwf_ifs025", "icon_seamless", "gfs_seamless"]
+ENSEMBLE_MODELLERI = [
+    "ecmwf_ifs025",
+    "ecmwf_aifs025",
+    "icon_seamless",
+    "gfs025",
+    "gem_global",
+]
 
-MODEL_ETIKETLERI = {
-    "ecmwf_ifs025": "ECMWF",
-    "icon_seamless": "ICON",
-    "gfs_seamless": "GFS",
+ENSEMBLE_AILE_META: dict[str, str] = {
+    "ecmwf_ifs025_ensemble": "ECMWF IFS ENS",
+    "ecmwf_aifs025_ensemble": "ECMWF AIFS ENS",
+    "icon_seamless_eps": "ICON EPS",
+    "ncep_gefs025": "NOAA GEFS",
+    "gem_global_ensemble": "ECCC GEPS",
 }
+
+UST_HAVA_MODELLERI = ["ecmwf_ifs025", "icon_seamless", "gfs_seamless"]
+
+PUSULA_YONLERI = [
+    "K", "KKD", "KD", "DKD",
+    "D", "DGD", "GD", "GGD",
+    "G", "GGB", "GB", "BGB",
+    "B", "BKB", "KB", "KKB",
+]
 
 GUN_ISIMLERI = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 AY_ISIMLERI = [
@@ -610,6 +711,7 @@ def _dogrulama_ozeti_getir(konum_id: str) -> dict:
                 pass
 
     hatalar: dict[tuple[str, str], list[float]] = {}
+    sapmalar: dict[tuple[str, str], list[float]] = {}
     for t in tahmin_listesi:
         hedef = str(t.get("hedef_tarih") or "")
         if not hedef or hedef >= bugun_str:
@@ -626,8 +728,12 @@ def _dogrulama_ozeti_getir(konum_id: str) -> dict:
         t_min_val = float(t_min) if t_min is not None else float(g_min)
         t_max_val = float(t_max) if t_max is not None else float(g_max)
         hata = (abs(t_min_val - float(g_min)) + abs(t_max_val - float(g_max))) / 2.0
-        anahtar = (str(t.get("vade") or "orta"), str(t.get("model") or ""))
+        sapma = ((t_min_val - float(g_min)) + (t_max_val - float(g_max))) / 2.0
+        ham_model = str(t.get("model") or "")
+        m_kod = LEGACY_MODEL_HARITASI.get(ham_model, ham_model)
+        anahtar = (str(t.get("vade") or "orta"), m_kod)
         hatalar.setdefault(anahtar, []).append(hata)
+        sapmalar.setdefault(anahtar, []).append(sapma)
 
     vadeler_meta = [
         ("kisa", "Kısa Vade (1-2 Gün)"),
@@ -636,28 +742,45 @@ def _dogrulama_ozeti_getir(konum_id: str) -> dict:
     ]
 
     vade_agirliklari: dict[str, dict[str, float]] = {}
+    bias_duzeltmeler: dict[str, dict[str, float]] = {}
     karne_vadeler: list[dict] = []
+    bias_aktif = False
 
     for vade_kod, vade_ad in vadeler_meta:
         taban = dict(VARSAYILAN_VADE_AGIRLIKLARI[vade_kod])
+        vade_bias_map: dict[str, float] = {}
         satirlar = []
         for m_kod, m_ad in MODEL_ETIKETLERI.items():
             liste = hatalar.get((vade_kod, m_kod), [])
+            sapma_liste = sapmalar.get((vade_kod, m_kod), [])
             adet = len(liste)
             mae = round(sum(liste) / adet, 2) if adet > 0 else None
+            bias_ham = (sum(sapma_liste) / adet) if adet > 0 else None
+            bias = round(bias_ham, 2) if bias_ham is not None else None
+            bias_duzeltme = 0.0
             if adet >= 3 and mae is not None:
                 taban[m_kod] = round(2.5 / (mae + 0.8), 3)
-            satirlar.append((m_kod, m_ad, adet, mae))
+                bias_aktif = True
+                if bias_ham is not None:
+                    shrink = min(1.0, adet / 7.0)
+                    bias_duzeltme = round(max(-3.0, min(3.0, -bias_ham * shrink)), 2)
+            vade_bias_map[m_kod] = bias_duzeltme
+            satirlar.append((m_kod, m_ad, adet, mae, bias, bias_duzeltme))
 
         vade_agirliklari[vade_kod] = taban
+        bias_duzeltmeler[vade_kod] = vade_bias_map
         toplam_w = sum(taban.values()) or 1.0
         model_satirlari = []
-        for m_kod, m_ad, adet, mae in satirlar:
+        for m_kod, m_ad, adet, mae, bias, bias_duzeltme in satirlar:
             w = taban.get(m_kod, 1.0)
             model_satirlari.append({
+                "model_kod": m_kod,
                 "model": m_ad,
+                "tur": MODEL_META.get(m_kod, {}).get("tur", "Fiziksel"),
                 "adet": adet,
                 "mae": mae,
+                "bias": bias,
+                "bias_duzeltme": bias_duzeltme,
                 "agirlik": round(w, 2),
                 "pay_yuzde": round((w / toplam_w) * 100),
                 "aktif_dinamik": adet >= 3,
@@ -667,8 +790,10 @@ def _dogrulama_ozeti_getir(konum_id: str) -> dict:
 
     ozet = {
         "agirliklar": vade_agirliklari,
+        "bias_duzeltmeler": bias_duzeltmeler,
         "karne": {
             "toplam_gerceklesen": len(gerceklesen_map),
+            "bias_aktif": bias_aktif,
             "vadeler": karne_vadeler,
         },
     }
@@ -698,7 +823,7 @@ def hissedilen_hesapla(sicaklik: float | None, nem: float | None = None, ruzgar_
 
     if t <= 10.0 and v > 4.8:
         wc = 13.12 + 0.6215 * t - 11.37 * (v ** 0.16) + 0.3965 * t * (v ** 0.16)
-        return round(wc, 1)
+        return round(wc, 1) + 0.0
 
     if t >= 27.0 and rh >= 40.0:
         hi = (
@@ -712,12 +837,12 @@ def hissedilen_hesapla(sicaklik: float | None, nem: float | None = None, ruzgar_
             + 0.00072546 * t * (rh ** 2)
             - 0.000003582 * (t ** 2) * (rh ** 2)
         )
-        return round(hi, 1)
+        return round(hi, 1) + 0.0
 
     e = (rh / 100.0) * 6.105 * math.exp((17.27 * t) / (237.7 + t))
     ws = v / 3.6
     at = t + 0.33 * e - 0.70 * ws - 4.00
-    return round(at, 1)
+    return round(at, 1) + 0.0
 
 
 def hava_kodu_coz(kod: int | None) -> dict:
@@ -1169,8 +1294,85 @@ def _yakin_non_null_indeks(hourly: dict, alan: str, model: str, merkez_idx: int,
     return None
 
 
-def _open_meteo_coklu_model_cek(lat: float, lon: float) -> tuple[list[dict], dict]:
-    """Tek HTTP isteğinde ECMWF, ICON ve GFS için hem anlık saat verisini hem 7 günlük tahmini çeker."""
+def _persentil(degerler: list[float], p: float) -> float | None:
+    if not degerler:
+        return None
+    sirali = sorted(float(x) for x in degerler)
+    if len(sirali) == 1:
+        return round(sirali[0], 1)
+    konum = (max(0.0, min(100.0, float(p))) / 100.0) * (len(sirali) - 1)
+    alt = int(math.floor(konum))
+    ust = min(len(sirali) - 1, alt + 1)
+    oran = konum - alt
+    deger = sirali[alt] + (sirali[ust] - sirali[alt]) * oran
+    return round(deger, 1)
+
+
+def _ruzgar_yon_etiketi(derece: float | None) -> str | None:
+    if derece is None:
+        return None
+    try:
+        aci = float(derece) % 360.0
+    except (TypeError, ValueError):
+        return None
+    idx = int((aci + 11.25) // 22.5) % 16
+    return PUSULA_YONLERI[idx]
+
+
+def _anlik_detay_hesapla(kaynaklar: list[dict], saatlik: list[dict]) -> dict:
+    uygun = [v for v in kaynaklar if not v.get("aykiri")] or kaynaklar
+    sum_sin = 0.0
+    sum_cos = 0.0
+    yon_aday: list[tuple[float, float]] = []
+    for v in uygun:
+        yon = v.get("ruzgar_yon_derece")
+        if yon is None:
+            continue
+        try:
+            rad = math.radians(float(yon))
+            w = KAYNAK_AGIRLIKLARI.get(v.get("kaynak", ""), 1.0)
+            sum_sin += math.sin(rad) * w
+            sum_cos += math.cos(rad) * w
+            yon_aday.append((w, float(yon)))
+        except (TypeError, ValueError):
+            continue
+
+    ruzgar_yon_derece: int | None = None
+    if yon_aday:
+        if math.hypot(sum_sin, sum_cos) >= 1e-6:
+            ruzgar_yon_derece = int(round(math.degrees(math.atan2(sum_sin, sum_cos)) % 360.0)) % 360
+        else:
+            yon_aday.sort(key=lambda item: item[0], reverse=True)
+            ruzgar_yon_derece = int(round(yon_aday[0][1] % 360.0)) % 360
+
+    basinc_degisim_6s: float | None = None
+    basinc_egilim = "Sabit"
+    if len(saatlik) >= 7:
+        p0 = saatlik[0].get("basinc_hpa")
+        p6 = saatlik[6].get("basinc_hpa")
+        if p0 is not None and p6 is not None:
+            basinc_degisim_6s = round(float(p6) - float(p0), 1)
+            if basinc_degisim_6s >= 1.0:
+                basinc_egilim = "Yükseliyor"
+            elif basinc_degisim_6s <= -1.0:
+                basinc_egilim = "Düşüyor"
+
+    return {
+        "nem": agirlikli_ortalama(kaynaklar, "nem"),
+        "ciy_noktasi": agirlikli_ortalama(kaynaklar, "ciy_noktasi"),
+        "basinc_hpa": agirlikli_ortalama(kaynaklar, "basinc_hpa"),
+        "basinc_degisim_6s": basinc_degisim_6s,
+        "basinc_egilim": basinc_egilim,
+        "ruzgar_kmh": agirlikli_ortalama(kaynaklar, "ruzgar_kmh"),
+        "ruzgar_hamle_kmh": agirlikli_ortalama(kaynaklar, "ruzgar_hamle_kmh"),
+        "ruzgar_yon_derece": ruzgar_yon_derece,
+        "ruzgar_yon_etiket": _ruzgar_yon_etiketi(ruzgar_yon_derece),
+        "yagis_mm": agirlikli_ortalama(kaynaklar, "yagis_mm"),
+    }
+
+
+def _open_meteo_coklu_model_cek(lat: float, lon: float) -> tuple[list[dict], dict, int | None]:
+    """Tek HTTP isteğinde 7 bağımsız model için anlık saat verisi, 7 günlük tahmin ve rakım çeker."""
     bos_cm = {"tarihler": [], "daily": {}, "modeller": list(MODEL_LISTESI)}
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
@@ -1190,9 +1392,11 @@ def _open_meteo_coklu_model_cek(lat: float, lon: float) -> tuple[list[dict], dic
         "forecast_days": 7,
     }
     try:
-        r = _http_get(url, params=params, headers=HEADERS, timeout=7)
+        r = _http_get(url, params=params, headers=HEADERS, timeout=8)
         r.raise_for_status()
         payload = r.json()
+        elev_raw = payload.get("elevation")
+        rakim_m = int(round(float(elev_raw))) if elev_raw is not None else None
         tz = _guvenli_tz(payload.get("timezone"))
         hourly = payload.get("hourly") or {}
         daily = payload.get("daily") or {}
@@ -1206,7 +1410,8 @@ def _open_meteo_coklu_model_cek(lat: float, lon: float) -> tuple[list[dict], dic
 
         anlik_kaynaklar: list[dict] = []
         for m in MODEL_LISTESI:
-            etiket = MODEL_ETIKETLERI[m]
+            meta = MODEL_META[m]
+            etiket = meta["etiket"]
             idx = _yakin_non_null_indeks(hourly, "temperature_2m", m, merkez_idx, maks_sapma=2)
             if idx is None:
                 continue
@@ -1223,14 +1428,19 @@ def _open_meteo_coklu_model_cek(lat: float, lon: float) -> tuple[list[dict], dic
                 hissedilen = hissedilen_hesapla(sicaklik, nem, ruzgar)
 
             anlik_kaynaklar.append({
+                "kod": m,
                 "kaynak": etiket,
-                "sicaklik": round(sicaklik, 1),
-                "hissedilen": round(hissedilen, 1) if hissedilen is not None else None,
+                "kisa": meta["kisa"],
+                "tur": meta["tur"],
+                "cozunurluk": meta["cozunurluk"],
+                "aile": meta["aile"],
+                "sicaklik": round(sicaklik, 1) + 0.0,
+                "hissedilen": (round(hissedilen, 1) + 0.0) if hissedilen is not None else None,
                 "nem": round(nem, 1) if nem is not None else None,
-                "ciy_noktasi": _model_degeri(hourly, "dew_point_2m", m, idx),
-                "basinc_hpa": _model_degeri(hourly, "surface_pressure", m, idx),
-                "yagis_mm": _model_degeri(hourly, "precipitation", m, idx) or 0.0,
-                "kar_cm": _model_degeri(hourly, "snowfall", m, idx) or 0.0,
+                "ciy_noktasi": (round(_model_degeri(hourly, "dew_point_2m", m, idx), 1) + 0.0) if _model_degeri(hourly, "dew_point_2m", m, idx) is not None else None,
+                "basinc_hpa": round(_model_degeri(hourly, "surface_pressure", m, idx), 1) if _model_degeri(hourly, "surface_pressure", m, idx) is not None else None,
+                "yagis_mm": round(_model_degeri(hourly, "precipitation", m, idx) or 0.0, 1) + 0.0,
+                "kar_cm": round(_model_degeri(hourly, "snowfall", m, idx) or 0.0, 1) + 0.0,
                 "ruzgar_kmh": round(ruzgar, 1) if ruzgar is not None else None,
                 "ruzgar_hamle_kmh": _model_degeri(hourly, "wind_gusts_10m", m, idx),
                 "ruzgar_yon_derece": _model_degeri(hourly, "wind_direction_10m", m, idx),
@@ -1239,9 +1449,270 @@ def _open_meteo_coklu_model_cek(lat: float, lon: float) -> tuple[list[dict], dic
                 "durum": durum_bilgi["durum"],
             })
 
-        return anlik_kaynaklar, {"tarihler": d_tarihler, "daily": daily, "modeller": list(MODEL_LISTESI)}
+        return anlik_kaynaklar, {"tarihler": d_tarihler, "daily": daily, "modeller": list(MODEL_LISTESI)}, rakim_m
     except (requests.RequestException, ValueError, TypeError):
-        return [], bos_cm
+        return [], bos_cm, None
+
+
+def _kar_seviyesi_sinifla(kar_siniri_m: int | None, rakim_m: int | None) -> tuple[str, str]:
+    if kar_siniri_m is None:
+        return "Veri Yok", "bilinmiyor"
+    ref = rakim_m if rakim_m is not None else 0
+    if kar_siniri_m <= ref + 100:
+        return "Kar Seviyesi", "kar"
+    if kar_siniri_m <= ref + 400:
+        return "Karla Karışık Riski", "kky"
+    return "Yağmur (Yükseklerde Kar)", "yagmur"
+
+
+def _hava_kutlesi_sinifla(t850_c: float | None) -> tuple[str, str]:
+    if t850_c is None:
+        return "Veri Yok", "Üst atmosfer 850 hPa verisi alınamadı."
+    if t850_c <= -6.0:
+        return "Kutup / Çok Soğuk", "850 hPa kuvvetli kutup kökenli soğuk; kıyılara kadar kar ve sert don riski yüksek."
+    if t850_c <= -2.0:
+        return "Soğuk", "850 hPa soğuk hava kütlesi etkili; yağış halinde yükseklerde kar, alçaklarda KKY ihtimali."
+    if t850_c <= 2.0:
+        return "Serin", "850 hPa serin karakterli; kar sınırı genelde orta-yüksek rakımlarda seyreder."
+    if t850_c <= 10.0:
+        return "Ilıman", "850 hPa ılıman hava kütlesi hakim; yağışlar çoğunlukla yağmur şeklinde beklenir."
+    return "Sıcak", "850 hPa sıcak hava kütlesi etkili; mevsim normalleri üzerinde sıcaklıklar görülebilir."
+
+
+def _open_meteo_ust_hava_cek(lat: float, lon: float) -> dict | None:
+    """850/500 hPa ve donma seviyesini 3 modelden (ECMWF, ICON, GFS) 3 günlük olarak çeker."""
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "hourly": "temperature_850hPa,geopotential_height_500hPa,temperature_500hPa,freezing_level_height",
+        "models": ",".join(UST_HAVA_MODELLERI),
+        "forecast_days": 3,
+        "timezone": "auto",
+    }
+    try:
+        r = _http_get(url, params=params, headers=HEADERS, timeout=8)
+        r.raise_for_status()
+        payload = r.json()
+        elev_raw = payload.get("elevation")
+        rakim_m = int(round(float(elev_raw))) if elev_raw is not None else None
+        tz = _guvenli_tz(payload.get("timezone"))
+        hourly = payload.get("hourly") or {}
+        zamanlar = hourly.get("time") or []
+        if not zamanlar:
+            return None
+
+        simdi_str = datetime.now(tz).strftime("%Y-%m-%dT%H:00")
+        merkez_idx = next((i for i, z in enumerate(zamanlar) if z >= simdi_str), 0)
+        if merkez_idx > 0 and merkez_idx < len(zamanlar) and zamanlar[merkez_idx] > simdi_str:
+            merkez_idx -= 1
+
+        def _medyan(alan: str, idx: int) -> float | None:
+            degerler = []
+            for m in UST_HAVA_MODELLERI:
+                v = _model_degeri(hourly, alan, m, idx)
+                if v is not None:
+                    degerler.append(v)
+            if not degerler:
+                return None
+            return float(statistics.median(degerler))
+
+        t850_now = _medyan("temperature_850hPa", merkez_idx)
+        z500_now = _medyan("geopotential_height_500hPa", merkez_idx)
+        t500_now = _medyan("temperature_500hPa", merkez_idx)
+        donma_now = _medyan("freezing_level_height", merkez_idx)
+
+        adimlar: list[dict] = []
+        for offset in range(0, 48, 3):
+            idx = merkez_idx + offset
+            if idx >= len(zamanlar):
+                break
+            z_str = zamanlar[idx]
+            tarih_parca, saat_parca = z_str.split("T")
+            saat_str = saat_parca[:5]
+            gun_adi, _ = _tarih_etiketle(tarih_parca)
+            t850 = _medyan("temperature_850hPa", idx)
+            z500 = _medyan("geopotential_height_500hPa", idx)
+            donma = _medyan("freezing_level_height", idx)
+            donma_m = int(round(donma)) if donma is not None else None
+            kar_siniri_m = max(0, int(round(donma - 300.0))) if donma is not None else None
+            adimlar.append({
+                "saat_ofset": offset,
+                "etiket": "Şimdi" if offset == 0 else f"{gun_adi} {saat_str}",
+                "tarih": tarih_parca,
+                "saat": saat_str,
+                "donma_m": donma_m,
+                "kar_siniri_m": kar_siniri_m,
+                "t850_c": round(t850, 1) if t850 is not None else None,
+                "z500_dam": round(z500 / 10.0, 1) if z500 is not None else None,
+            })
+
+        return {
+            "rakim_m": rakim_m,
+            "anlik_850hpa_c": round(t850_now, 1) if t850_now is not None else None,
+            "anlik_500hpa_dam": round(z500_now / 10.0, 1) if z500_now is not None else None,
+            "anlik_500hpa_c": round(t500_now, 1) if t500_now is not None else None,
+            "anlik_donma_m": int(round(donma_now)) if donma_now is not None else None,
+            "adimlar": adimlar,
+        }
+    except (requests.RequestException, ValueError, TypeError):
+        return None
+
+
+def _derin_analiz_olustur(ust_hava: dict | None, rakim_m: int | None) -> dict:
+    uh = ust_hava or {}
+    rakim = rakim_m if rakim_m is not None else uh.get("rakim_m")
+    t850 = uh.get("anlik_850hpa_c")
+    z500 = uh.get("anlik_500hpa_dam")
+    t500 = uh.get("anlik_500hpa_c")
+    donma_m = uh.get("anlik_donma_m")
+    kar_siniri_m = max(0, int(round(donma_m - 300))) if donma_m is not None else None
+
+    kutle_etiket, kutle_not = _hava_kutlesi_sinifla(t850)
+    kar_etiket, kar_seviye = _kar_seviyesi_sinifla(kar_siniri_m, rakim)
+
+    kar_siniri_48s: list[dict] = []
+    for adim in (uh.get("adimlar") or []):
+        durum, seviye = _kar_seviyesi_sinifla(adim.get("kar_siniri_m"), rakim)
+        kar_siniri_48s.append({
+            "saat_ofset": adim["saat_ofset"],
+            "etiket": adim["etiket"],
+            "tarih": adim["tarih"],
+            "saat": adim["saat"],
+            "donma_m": adim["donma_m"],
+            "kar_siniri_m": adim["kar_siniri_m"],
+            "t850_c": adim["t850_c"],
+            "z500_dam": adim["z500_dam"],
+            "durum": durum,
+            "seviye": seviye,
+        })
+
+    sinir_aday = [a["kar_siniri_m"] for a in kar_siniri_48s if a.get("kar_siniri_m") is not None]
+    min_kar_siniri_48s_m = min(sinir_aday) if sinir_aday else None
+
+    return {
+        "rakim_m": rakim,
+        "anlik_850hpa_c": t850,
+        "anlik_500hpa_dam": z500,
+        "anlik_500hpa_c": t500,
+        "hava_kutlesi_etiket": kutle_etiket,
+        "hava_kutlesi_not": kutle_not,
+        "anlik_donma_m": donma_m,
+        "anlik_kar_siniri_m": kar_siniri_m,
+        "kar_durumu_etiket": kar_etiket,
+        "kar_durumu_seviye": kar_seviye,
+        "min_kar_siniri_48s_m": min_kar_siniri_48s_m,
+        "kar_siniri_48s": kar_siniri_48s,
+    }
+
+
+def _bos_ensemble_ozet() -> dict:
+    return {
+        "aktif": False,
+        "toplam_senaryo": 0,
+        "aileler": [],
+        "gunler": [],
+    }
+
+
+def _open_meteo_ensemble_cek(lat: float, lon: float) -> dict:
+    """5 topluluk ailesinden (194 üye) 7 günlük olasılıksal dağılımı tek istekte çeker."""
+    url = "https://ensemble-api.open-meteo.com/v1/ensemble"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum",
+        "models": ",".join(ENSEMBLE_MODELLERI),
+        "forecast_days": 7,
+        "timezone": "auto",
+    }
+    try:
+        r = _http_get(url, params=params, headers=HEADERS, timeout=10)
+        r.raise_for_status()
+        payload = r.json()
+        daily = payload.get("daily") or {}
+        tarihler = daily.get("time") or []
+        if not tarihler:
+            return _bos_ensemble_ozet()
+
+        def _aile_anahtarlari(alan: str, sfx: str) -> list[str]:
+            tam = f"{alan}_{sfx}"
+            on_ek = f"{alan}_"
+            son_ek = f"_{sfx}"
+            return [k for k in daily.keys() if k == tam or (k.startswith(on_ek) and k.endswith(son_ek))]
+
+        tum_anahtarlar = {
+            "temperature_2m_max": [],
+            "temperature_2m_min": [],
+            "precipitation_sum": [],
+            "snowfall_sum": [],
+        }
+        aileler: list[dict] = []
+        for sfx, aile_ad in ENSEMBLE_AILE_META.items():
+            max_k = _aile_anahtarlari("temperature_2m_max", sfx)
+            min_k = _aile_anahtarlari("temperature_2m_min", sfx)
+            yag_k = _aile_anahtarlari("precipitation_sum", sfx)
+            kar_k = _aile_anahtarlari("snowfall_sum", sfx)
+            uye_sayisi = max(len(max_k), len(min_k))
+            if uye_sayisi > 0:
+                aileler.append({"ad": aile_ad, "uye": uye_sayisi})
+            tum_anahtarlar["temperature_2m_max"].extend(max_k)
+            tum_anahtarlar["temperature_2m_min"].extend(min_k)
+            tum_anahtarlar["precipitation_sum"].extend(yag_k)
+            tum_anahtarlar["snowfall_sum"].extend(kar_k)
+
+        toplam_senaryo = sum(a["uye"] for a in aileler)
+        if toplam_senaryo <= 0:
+            return _bos_ensemble_ozet()
+
+        gunler: list[dict] = []
+        for idx, tarih in enumerate(tarihler):
+            gun_adi, kisa_tarih = _tarih_etiketle(tarih)
+            etiket = "Bugün" if idx == 0 else ("Yarın" if idx == 1 else gun_adi)
+
+            def _gun_degerleri(alan: str) -> list[float]:
+                vals: list[float] = []
+                for k in tum_anahtarlar[alan]:
+                    dizi = daily.get(k) or []
+                    if idx < len(dizi) and dizi[idx] is not None:
+                        vals.append(float(dizi[idx]))
+                return vals
+
+            max_vals = _gun_degerleri("temperature_2m_max")
+            min_vals = _gun_degerleri("temperature_2m_min")
+            yag_vals = _gun_degerleri("precipitation_sum")
+            kar_vals = _gun_degerleri("snowfall_sum")
+
+            uye_gun = max(len(max_vals), len(min_vals), len(yag_vals))
+            if uye_gun <= 0:
+                continue
+
+            gunler.append({
+                "tarih": tarih,
+                "gun_adi": etiket,
+                "kisa_tarih": kisa_tarih,
+                "uye_sayisi": uye_gun,
+                "max_ort": round(sum(max_vals) / len(max_vals), 1) if max_vals else None,
+                "max_p10": _persentil(max_vals, 10),
+                "max_p90": _persentil(max_vals, 90),
+                "min_ort": round(sum(min_vals) / len(min_vals), 1) if min_vals else None,
+                "min_p10": _persentil(min_vals, 10),
+                "min_p90": _persentil(min_vals, 90),
+                "yagis_yuzde": round(sum(1 for v in yag_vals if v >= 0.5) / len(yag_vals) * 100) if yag_vals else 0,
+                "yagis_medyan": round(float(statistics.median(yag_vals)), 1) if yag_vals else 0.0,
+                "yagis_p90": _persentil(yag_vals, 90) if yag_vals else 0.0,
+                "don_yuzde": round(sum(1 for v in min_vals if v <= 0.0) / len(min_vals) * 100) if min_vals else 0,
+                "kar_yuzde": round(sum(1 for v in kar_vals if v > 0.1) / len(kar_vals) * 100) if kar_vals else 0,
+            })
+
+        return {
+            "aktif": bool(gunler and toplam_senaryo > 0),
+            "toplam_senaryo": toplam_senaryo,
+            "aileler": aileler,
+            "gunler": gunler,
+        }
+    except (requests.RequestException, ValueError, TypeError):
+        return _bos_ensemble_ozet()
 
 
 def open_meteo_cek(lat: float, lon: float, model: str | None = None, etiket: str = "ECMWF") -> dict | None:
@@ -1726,11 +2197,11 @@ def _open_meteo_saatlik_15gun_cek(
                 "ikon": durum_bilgi["ikon"],
                 "durum": durum_bilgi["durum"],
                 "kar_var": durum_bilgi["kar"] or k_cm > 0,
-                "min": g_min,
-                "max": g_max,
+                "min": (round(float(g_min), 1) + 0.0) if g_min is not None else None,
+                "max": (round(float(g_max), 1) + 0.0) if g_max is not None else None,
                 "degisim": degisim,
-                "hissedilen_min": app_min[i] if i < len(app_min) else None,
-                "hissedilen_max": app_max[i] if i < len(app_max) else None,
+                "hissedilen_min": (round(float(app_min[i]), 1) + 0.0) if (i < len(app_min) and app_min[i] is not None) else None,
+                "hissedilen_max": (round(float(app_max[i]), 1) + 0.0) if (i < len(app_max) and app_max[i] is not None) else None,
                 "yagis_mm": y_mm,
                 "kar_cm": k_cm,
                 "yagis_ihtimali": y_prob,
@@ -1760,11 +2231,11 @@ def gunluk_haftalik_15gun_getir(lat: float, lon: float) -> tuple[dict | None, di
 
 
 def coklu_model_7gun_cek(lat: float, lon: float) -> dict:
-    _, coklu_model = _open_meteo_coklu_model_cek(lat, lon)
+    _, coklu_model, _ = _open_meteo_coklu_model_cek(lat, lon)
     return coklu_model
 
 
-# --- ÇOKLU MODEL (ECMWF + ICON + GFS) HARMANLAMA VE UYARI MOTORU ---
+# --- ÇOKLU MODEL (7 MODEL + ENSEMBLE) HARMANLAMA VE UYARI MOTORU ---
 
 def _agirlikli_sozluk_ortalamasi(degerler: dict[str, float], agirliklar: dict[str, float]) -> float | None:
     if not degerler:
@@ -1780,12 +2251,23 @@ def _agirlikli_sozluk_ortalamasi(degerler: dict[str, float], agirliklar: dict[st
     return round(toplam / w_toplam, 1)
 
 
-def _haftalik_coklu_model_harmanla(haftalik_ozet: dict, coklu_model: dict, vade_agirliklari: dict) -> dict:
+def _haftalik_coklu_model_harmanla(
+    haftalik_ozet: dict,
+    coklu_model: dict,
+    vade_agirliklari: dict,
+    bias_duzeltmeler: dict | None = None,
+    ensemble_ozet: dict | None = None,
+) -> dict:
     gunler = haftalik_ozet.get("gunler") or []
     daily_cm = coklu_model.get("daily") or {}
     cm_tarihler = coklu_model.get("tarihler") or []
     modeller = coklu_model.get("modeller") or []
-    if not gunler or not daily_cm or not cm_tarihler or not modeller:
+    ens_map = {
+        str(eg.get("tarih")): eg
+        for eg in ((ensemble_ozet or {}).get("gunler") or [])
+        if eg.get("tarih")
+    }
+    if not gunler:
         return haftalik_ozet
 
     tarih_indeks = {t: idx for idx, t in enumerate(cm_tarihler)}
@@ -1794,32 +2276,72 @@ def _haftalik_coklu_model_harmanla(haftalik_ozet: dict, coklu_model: dict, vade_
 
     for i, gun in enumerate(gunler):
         g = dict(gun)
-        cm_idx = tarih_indeks.get(g.get("tarih", ""))
-        if cm_idx is not None:
+        tarih = str(g.get("tarih") or "")
+        cm_idx = tarih_indeks.get(tarih)
+        ens_g = ens_map.get(tarih)
+        if cm_idx is not None and daily_cm and modeller:
             vade = _vade_belirle(i)
-            w_map = vade_agirliklari.get(vade, VARSAYILAN_VADE_AGIRLIKLARI["orta"])
+            w_map = dict(vade_agirliklari.get(vade, VARSAYILAN_VADE_AGIRLIKLARI["orta"]))
+            b_map = (bias_duzeltmeler or {}).get(vade, {})
 
-            min_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "temperature_2m_min", m, cm_idx)) is not None}
-            max_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "temperature_2m_max", m, cm_idx)) is not None}
+            raw_min_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "temperature_2m_min", m, cm_idx)) is not None}
+            raw_max_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "temperature_2m_max", m, cm_idx)) is not None}
+            min_map = {m: v + float(b_map.get(m, 0.0)) for m, v in raw_min_map.items()}
+            max_map = {m: v + float(b_map.get(m, 0.0)) for m, v in raw_max_map.items()}
             yag_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "precipitation_sum", m, cm_idx)) is not None}
             kar_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "snowfall_sum", m, cm_idx)) is not None}
             ruz_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "wind_speed_10m_max", m, cm_idx)) is not None}
             ham_map = {m: v for m in modeller if (v := _model_degeri(daily_cm, "wind_gusts_10m_max", m, cm_idx)) is not None}
 
-            ort_min = _agirlikli_sozluk_ortalamasi(min_map, w_map)
-            ort_max = _agirlikli_sozluk_ortalamasi(max_map, w_map)
+            min_map_blend = dict(min_map)
+            max_map_blend = dict(max_map)
+            w_map_blend = dict(w_map)
+            if i >= 3 and ens_g is not None:
+                w_ens = 1.6 if i <= 4 else 2.2
+                if ens_g.get("min_ort") is not None:
+                    min_map_blend["_ensemble"] = float(ens_g["min_ort"])
+                    w_map_blend["_ensemble"] = w_ens
+                if ens_g.get("max_ort") is not None:
+                    max_map_blend["_ensemble"] = float(ens_g["max_ort"])
+                    w_map_blend["_ensemble"] = w_ens
+
+            ort_min = _agirlikli_sozluk_ortalamasi(min_map_blend, w_map_blend)
+            ort_max = _agirlikli_sozluk_ortalamasi(max_map_blend, w_map_blend)
             if ort_min is not None:
                 g["min"] = ort_min
             if ort_max is not None:
                 g["max"] = ort_max
+
             if yag_map:
-                g["yagis_mm"] = _agirlikli_sozluk_ortalamasi(yag_map, w_map) or 0.0
+                y_degerler = list(yag_map.values())
+                veren = sum(1 for v in y_degerler if v >= 0.5)
+                toplam_y = len(y_degerler)
+                g["yagis_mm"] = round(float(statistics.median(y_degerler)), 1)
+                g["yagis_maks_mm"] = round(max(y_degerler), 1)
+                g["yagis_veren_model"] = veren
+                g["yagis_toplam_model"] = toplam_y
+                g["yagis_mutabakat_yuzde"] = round((veren / toplam_y) * 100) if toplam_y > 0 else 0
+            else:
+                g["yagis_maks_mm"] = g.get("yagis_mm", 0.0)
+                g["yagis_veren_model"] = 0
+                g["yagis_toplam_model"] = 0
+                g["yagis_mutabakat_yuzde"] = 0
+
             if kar_map:
                 g["kar_cm"] = _agirlikli_sozluk_ortalamasi(kar_map, w_map) or 0.0
             if ruz_map:
                 g["ruzgar_kmh"] = _agirlikli_sozluk_ortalamasi(ruz_map, w_map)
             if ham_map:
                 g["ruzgar_hamle_kmh"] = _agirlikli_sozluk_ortalamasi(ham_map, w_map)
+
+            if min_map:
+                g["min_aralik"] = [round(min(min_map.values()), 1), round(max(min_map.values()), 1)]
+            else:
+                g["min_aralik"] = None
+            if max_map:
+                g["max_aralik"] = [round(min(max_map.values()), 1), round(max(max_map.values()), 1)]
+            else:
+                g["max_aralik"] = None
 
             sapma_aday = []
             if len(max_map) >= 2:
@@ -1828,6 +2350,22 @@ def _haftalik_coklu_model_harmanla(haftalik_ozet: dict, coklu_model: dict, vade_
                 sapma_aday.append((max(min_map.values()) - min(min_map.values())) / 2.0)
             g["model_sapma"] = round(sum(sapma_aday) / len(sapma_aday), 1) if sapma_aday else None
             g["model_sayisi"] = max(len(max_map), len(min_map), 1)
+        else:
+            g.setdefault("yagis_maks_mm", g.get("yagis_mm", 0.0))
+            g.setdefault("yagis_veren_model", 0)
+            g.setdefault("yagis_toplam_model", 0)
+            g.setdefault("yagis_mutabakat_yuzde", 0)
+            g.setdefault("min_aralik", None)
+            g.setdefault("max_aralik", None)
+
+        g["ens_uye_sayisi"] = ens_g.get("uye_sayisi") if ens_g else None
+        g["ens_max_p10"] = ens_g.get("max_p10") if ens_g else None
+        g["ens_max_p90"] = ens_g.get("max_p90") if ens_g else None
+        g["ens_min_p10"] = ens_g.get("min_p10") if ens_g else None
+        g["ens_min_p90"] = ens_g.get("min_p90") if ens_g else None
+        g["ens_yagis_yuzde"] = ens_g.get("yagis_yuzde") if ens_g else None
+        g["ens_don_yuzde"] = ens_g.get("don_yuzde") if ens_g else None
+        g["ens_kar_yuzde"] = ens_g.get("kar_yuzde") if ens_g else None
 
         if onceki_max is not None and g.get("max") is not None:
             fark = round(float(g["max"]) - float(onceki_max), 1)
@@ -1838,6 +2376,94 @@ def _haftalik_coklu_model_harmanla(haftalik_ozet: dict, coklu_model: dict, vade_
         yeni_gunler.append(g)
 
     return _ozet_cikar(yeni_gunler)
+
+
+def _model_matrisi_olustur(
+    haftalik_ozet: dict,
+    coklu_model: dict,
+    ensemble_ozet: dict | None = None,
+) -> dict:
+    gunler_ham = (haftalik_ozet or {}).get("gunler") or []
+    daily_cm = (coklu_model or {}).get("daily") or {}
+    cm_tarihler = (coklu_model or {}).get("tarihler") or []
+    cm_indeks = {t: idx for idx, t in enumerate(cm_tarihler)}
+
+    gunler = [
+        {
+            "tarih": g.get("tarih"),
+            "gun_adi": g.get("gun_adi"),
+            "kisa_tarih": g.get("kisa_tarih"),
+        }
+        for g in gunler_ham[:7]
+    ]
+
+    satirlar: list[dict] = []
+    for m_kod in MODEL_LISTESI:
+        meta = MODEL_META[m_kod]
+        hucreler: list[dict | None] = []
+        for g in gunler:
+            cm_idx = cm_indeks.get(str(g.get("tarih") or ""))
+            if cm_idx is None:
+                hucreler.append(None)
+                continue
+            t_min = _model_degeri(daily_cm, "temperature_2m_min", m_kod, cm_idx)
+            t_max = _model_degeri(daily_cm, "temperature_2m_max", m_kod, cm_idx)
+            if t_min is None and t_max is None:
+                hucreler.append(None)
+                continue
+            yag = _model_degeri(daily_cm, "precipitation_sum", m_kod, cm_idx)
+            kar = _model_degeri(daily_cm, "snowfall_sum", m_kod, cm_idx)
+            kod_raw = _model_degeri(daily_cm, "weather_code", m_kod, cm_idx)
+            kod = int(kod_raw) if kod_raw is not None else None
+            durum_bilgi = hava_kodu_coz(kod)
+            hucreler.append({
+                "min": round(t_min, 1) if t_min is not None else None,
+                "max": round(t_max, 1) if t_max is not None else None,
+                "yagis_mm": round(yag, 1) if yag is not None else None,
+                "kar_cm": round(kar, 1) if kar is not None else None,
+                "ikon": durum_bilgi["ikon"],
+                "durum": durum_bilgi["durum"],
+            })
+        satirlar.append({
+            "kod": m_kod,
+            "etiket": meta["etiket"],
+            "kisa": meta["kisa"],
+            "tur": meta["tur"],
+            "cozunurluk": meta["cozunurluk"],
+            "hucreler": hucreler,
+        })
+
+    if ensemble_ozet and ensemble_ozet.get("aktif"):
+        ens_map = {
+            str(eg.get("tarih")): eg
+            for eg in (ensemble_ozet.get("gunler") or [])
+            if eg.get("tarih")
+        }
+        ens_hucreler: list[dict | None] = []
+        for g in gunler:
+            eg = ens_map.get(str(g.get("tarih") or ""))
+            if not eg or (eg.get("min_ort") is None and eg.get("max_ort") is None):
+                ens_hucreler.append(None)
+                continue
+            ens_hucreler.append({
+                "min": eg.get("min_ort"),
+                "max": eg.get("max_ort"),
+                "yagis_mm": eg.get("yagis_medyan"),
+                "kar_cm": None,
+                "ikon": "📊",
+                "durum": f"Yağış %{eg.get('yagis_yuzde', 0)}",
+            })
+        toplam_uye = int(ensemble_ozet.get("toplam_senaryo") or 0)
+        satirlar.append({
+            "kod": "ensemble_ort",
+            "etiket": "Topluluk Ort.",
+            "kisa": "ENS",
+            "tur": "Topluluk",
+            "cozunurluk": f"{toplam_uye} üye",
+            "hucreler": ens_hucreler,
+        })
+
+    return {"gunler": gunler, "satirlar": satirlar}
 
 
 def _agirlikli_mutabakat(
@@ -2142,28 +2768,33 @@ def analiz_getir(
 ) -> dict:
     tum_konumlar = tum_konumlari_getir()
     gecerli_koord = _koordinat_gecerli_mi(lat, lon) if (lat is not None and lon is not None) else None
+    bilinen_konum_mu = False
 
     if gecerli_koord is not None and konum_adi:
         temiz_ad = str(konum_adi).strip()[:80]
-        secili_id = _slug_yap(konum_id or temiz_ad) or "ozel-konum"
+        secili_id = (_slug_yap(konum_id or temiz_ad) or "ozel-konum")[:120]
         lat_val, lon_val = gecerli_koord
         konum_adi_son = temiz_ad
+        bilinen_konum_mu = False
     elif konum_id and konum_id in tum_konumlar:
-        secili_id = konum_id
-        konum_bilgi = tum_konumlar[secili_id]
+        secili_id = konum_id[:120]
+        konum_bilgi = tum_konumlar[konum_id]
         lat_val = konum_bilgi["lat"]
         lon_val = konum_bilgi["lon"]
         konum_adi_son = konum_bilgi["ad"]
+        bilinen_konum_mu = True
     elif not tum_konumlar:
         return {
             "konum_id": "",
             "konum": "Kayıtlı Konum Yok",
             "koordinat": "-",
             "guncelleme": simdi_tr().strftime("%d.%m.%Y %H:%M:%S"),
+            "rakim_m": None,
             "ortalama_sicaklik": None,
             "ortalama_hissedilen": None,
             "anlik_ikon": "🌡️",
             "anlik_durum": "-",
+            "anlik_detay": _anlik_detay_hesapla([], []),
             "guven_ozeti": {"kaynak_sayisi": 0, "aykiri_sayisi": 0, "sapma": None, "seviye": "Düşük", "min": None, "max": None},
             "uyarilar": [],
             "gunluk": None,
@@ -2171,7 +2802,10 @@ def analiz_getir(
             "onbes_gun": _bos_ozet(),
             "kaynaklar": [],
             "saatlik": [],
-            "karne": {"toplam_gerceklesen": 0, "vadeler": []},
+            "derin_analiz": _derin_analiz_olustur(None, None),
+            "ensemble_ozet": _bos_ensemble_ozet(),
+            "model_matrisi": {"gunler": [], "satirlar": []},
+            "karne": {"toplam_gerceklesen": 0, "bias_aktif": False, "vadeler": []},
             "onbellekten": False,
         }
     elif "tekirdag-suleymanpasa" in tum_konumlar:
@@ -2180,13 +2814,16 @@ def analiz_getir(
         lat_val = konum_bilgi["lat"]
         lon_val = konum_bilgi["lon"]
         konum_adi_son = konum_bilgi["ad"]
+        bilinen_konum_mu = True
     else:
-        secili_id = next(iter(tum_konumlar.keys()))
-        konum_bilgi = tum_konumlar[secili_id]
+        secili_id = next(iter(tum_konumlar.keys()))[:120]
+        konum_bilgi = tum_konumlar[next(iter(tum_konumlar.keys()))]
         lat_val = konum_bilgi["lat"]
         lon_val = konum_bilgi["lon"]
         konum_adi_son = konum_bilgi["ad"]
+        bilinen_konum_mu = True
 
+    secili_id = str(secili_id)[:120]
     cache_key = f"{secili_id}:{lat_val:.3f}:{lon_val:.3f}"
     simdi_ts = time.time()
     with _cache_lock:
@@ -2203,16 +2840,22 @@ def analiz_getir(
 
     mgm_kullan = (secili_id in VARSAYILAN_KONUMLAR) or _turkiye_icinde_mi(lat_val, lon_val)
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         f_cm = pool.submit(_open_meteo_coklu_model_cek, lat_val, lon_val)
         f_s15 = pool.submit(_open_meteo_saatlik_15gun_cek, lat_val, lon_val, 24)
+        f_uh = pool.submit(_open_meteo_ust_hava_cek, lat_val, lon_val)
+        f_ens = pool.submit(_open_meteo_ensemble_cek, lat_val, lon_val)
         f_met = pool.submit(met_no_cek, lat_val, lon_val)
         f_mgm = pool.submit(mgm_cek, konum_adi_son) if mgm_kullan else None
 
-        cm_anlik, coklu_model = f_cm.result()
+        cm_anlik, coklu_model, rakim_cm = f_cm.result()
         saatlik, gunluk_ozet, haftalik_ozet, on_bes_gun_ozet, dun_gozlem = f_s15.result()
+        ust_hava = f_uh.result()
+        ensemble_ozet = f_ens.result()
         met_veri = f_met.result()
         mgm_veri = f_mgm.result() if f_mgm is not None else None
+
+    rakim_m = rakim_cm if rakim_cm is not None else ((ust_hava or {}).get("rakim_m"))
 
     kaynaklar = [k for k in cm_anlik if k]
     if met_veri:
@@ -2227,25 +2870,35 @@ def analiz_getir(
     ort_hissedilen = agirlikli_ortalama(kaynaklar, "hissedilen")
     guven_ozeti = _guven_ozeti_hesapla(kaynaklar)
 
-    if mgm_veri and mgm_veri.get("sicaklik") is not None and not mgm_veri.get("aykiri"):
-        gerceklesen_kaydet(secili_id, mgm_veri["sicaklik"], "MGM")
-    elif ort_sicaklik is not None:
-        gerceklesen_kaydet(secili_id, ort_sicaklik, "Ortalama")
+    if bilinen_konum_mu and secili_id in tum_konumlar:
+        if mgm_veri and mgm_veri.get("sicaklik") is not None and not mgm_veri.get("aykiri"):
+            gerceklesen_kaydet(secili_id, mgm_veri["sicaklik"], "MGM")
+        elif ort_sicaklik is not None:
+            gerceklesen_kaydet(secili_id, ort_sicaklik, "Ortalama")
 
-    if dun_gozlem is not None:
-        gecmis_gerceklesen_tamamla(
-            secili_id,
-            dun_gozlem["tarih"],
-            dun_gozlem["min_sic"],
-            dun_gozlem["max_sic"],
-            "Open-Meteo Gözlem",
-        )
+        if dun_gozlem is not None:
+            gecmis_gerceklesen_tamamla(
+                secili_id,
+                dun_gozlem["tarih"],
+                dun_gozlem["min_sic"],
+                dun_gozlem["max_sic"],
+                "Open-Meteo Gözlem",
+            )
 
-    tahminleri_kaydet(secili_id, coklu_model)
+        tahminleri_kaydet(secili_id, coklu_model)
 
     dogrulama = _dogrulama_ozeti_getir(secili_id)
-    haftalik_harmanli = _haftalik_coklu_model_harmanla(haftalik_ozet, coklu_model, dogrulama["agirliklar"])
+    haftalik_harmanli = _haftalik_coklu_model_harmanla(
+        haftalik_ozet,
+        coklu_model,
+        dogrulama["agirliklar"],
+        bias_duzeltmeler=dogrulama.get("bias_duzeltmeler"),
+        ensemble_ozet=ensemble_ozet,
+    )
     anlik_ikon, anlik_durum = _anlik_durum_sec(kaynaklar)
+    anlik_detay = _anlik_detay_hesapla(kaynaklar, saatlik)
+    derin_analiz = _derin_analiz_olustur(ust_hava, rakim_m)
+    model_matrisi = _model_matrisi_olustur(haftalik_harmanli, coklu_model, ensemble_ozet)
 
     paket = {
         "konum_id": secili_id,
@@ -2253,11 +2906,13 @@ def analiz_getir(
         "koordinat": f"{lat_val}, {lon_val}",
         "lat": lat_val,
         "lon": lon_val,
+        "rakim_m": rakim_m,
         "guncelleme": simdi_tr().strftime("%d.%m.%Y %H:%M:%S"),
         "ortalama_sicaklik": ort_sicaklik,
         "ortalama_hissedilen": ort_hissedilen,
         "anlik_ikon": anlik_ikon,
         "anlik_durum": anlik_durum,
+        "anlik_detay": anlik_detay,
         "guven_ozeti": guven_ozeti,
         "uyarilar": uyari_uret(secili_id, kaynaklar, saatlik, haftalik_harmanli, coklu_model),
         "gunluk": haftalik_harmanli["gunler"][0] if haftalik_harmanli.get("gunler") else gunluk_ozet,
@@ -2265,6 +2920,9 @@ def analiz_getir(
         "onbes_gun": on_bes_gun_ozet,
         "kaynaklar": kaynaklar,
         "saatlik": saatlik,
+        "derin_analiz": derin_analiz,
+        "ensemble_ozet": ensemble_ozet,
+        "model_matrisi": model_matrisi,
         "karne": dogrulama["karne"],
         "onbellekten": False,
     }
@@ -2298,10 +2956,23 @@ def tum_konumlari_kaydet(konum_id_listesi: list[str] | None = None) -> dict:
 
 
 if __name__ == "__main__":
+    t0 = time.time()
     sonuc = analiz_getir(zorla_yenile=True)
-    print(f"\n=== {sonuc['konum']} ({sonuc['ortalama_sicaklik']}°C) | Depo: {depo_turu()} ===\n")
+    sure = round(time.time() - t0, 2)
+    ens = sonuc.get("ensemble_ozet") or {}
+    da = sonuc.get("derin_analiz") or {}
+    print(
+        f"\n=== {sonuc['konum']} ({sonuc['ortalama_sicaklik']}°C) | "
+        f"Rakım: {sonuc.get('rakim_m')} m | Kaynak: {len(sonuc['kaynaklar'])} | "
+        f"ENS: {ens.get('toplam_senaryo', 0)} | Depo: {depo_turu()} | Süre: {sure} sn ===\n"
+    )
     for k in sonuc["kaynaklar"]:
         bayrak = " [AYKIRI]" if k.get("aykiri") else ""
         print(f"- {k['kaynak']:12s} | {k['sicaklik']}°C | {k['durum']}{bayrak}")
+    print(
+        f"\nÜst Hava: 850hPa={da.get('anlik_850hpa_c')}°C ({da.get('hava_kutlesi_etiket')}) | "
+        f"500hPa={da.get('anlik_500hpa_dam')} dam | "
+        f"Kar Sınırı={da.get('anlik_kar_siniri_m')} m ({da.get('kar_durumu_etiket')})\n"
+    )
     for u in sonuc["uyarilar"]:
         print(f"- {u['baslik']} (%{u['yuzde']} • {u['risk']}): {u['mesaj']}")
